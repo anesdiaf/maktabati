@@ -108,7 +108,10 @@ bool mkt_path_key(const char *rel_path, char *out, size_t cap) {
     if (!rel_path || !out || cap == 0) return false;
 #ifdef _WIN32
     wchar_t wide[1024];
-    if (!to_wide(rel_path, wide, (int)(sizeof wide / sizeof wide[0]))) return false;
+    if (MultiByteToWideChar(CP_UTF8, 0, rel_path, -1, wide,
+                            (int)(sizeof wide / sizeof wide[0])) <= 0) {
+        return false;
+    }
     CharLowerBuffW(wide, (DWORD)wcslen(wide));
     int bytes = WideCharToMultiByte(CP_UTF8, 0, wide, -1, out, (int)cap, NULL, NULL);
     return bytes > 0;
