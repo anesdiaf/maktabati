@@ -404,6 +404,25 @@ int main(void) {
             else Sleep(10);
         }
         check(got, "watcher reports a removed file");
+        /* Pausing discards changes made while a scan runs. */
+        mkt_fs_watcher_pause(watcher, true);
+        Sleep(60);
+        check(write_file_utf8("test_scan_tmp/root/paused.pdf", "paused"), "add paused file");
+        bool paused_got = false;
+        for (int spins = 0; spins < 100 && !paused_got; spins++) {
+            if (mkt_fs_watcher_take_change(watcher)) paused_got = true;
+            else Sleep(10);
+        }
+        check(!paused_got, "paused watcher does not report changes");
+        mkt_fs_watcher_pause(watcher, false);
+        Sleep(60);
+        check(delete_file_utf8("test_scan_tmp/root/paused.pdf"), "remove paused file");
+        bool resumed_got = false;
+        for (int spins = 0; spins < 400 && !resumed_got; spins++) {
+            if (mkt_fs_watcher_take_change(watcher)) resumed_got = true;
+            else Sleep(10);
+        }
+        check(resumed_got, "resumed watcher reports changes again");
         mkt_fs_watcher_free(watcher);
     }
 #else

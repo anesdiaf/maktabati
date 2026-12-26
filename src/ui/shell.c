@@ -1189,6 +1189,8 @@ static void start_scan(mkt_shell_state *state) {
     state->scan_job = mkt_scan_job_start(state->db_path, state->root);
     if (!state->scan_job) {
         set_message(state, true, mkt_tr(MKT_S_SCAN_ERR_START));
+    } else if (state->watcher) {
+        mkt_fs_watcher_pause(state->watcher, true);
     }
 }
 
@@ -1216,6 +1218,7 @@ static bool poll_scan(mkt_shell_state *state) {
         state->scan_has_elapsed = true;
         mkt_scan_job_free(state->scan_job);
         state->scan_job = NULL;
+        if (state->watcher) mkt_fs_watcher_pause(state->watcher, false);
         mkt_shell_refresh_library(state);
         return false;
     }

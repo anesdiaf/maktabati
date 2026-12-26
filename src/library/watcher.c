@@ -24,6 +24,7 @@ struct mkt_fs_watcher {
 #endif
     bool changed;
     bool failed;
+    bool paused;
 };
 
 #ifdef _WIN32
@@ -59,7 +60,8 @@ static DWORD WINAPI watcher_thread(LPVOID arg) {
         }
         if (stop) break;
         EnterCriticalSection(&w->lock);
-        w->changed = true;
+        if (!w->paused) w->changed = true;
+        else w->changed = false;
         LeaveCriticalSection(&w->lock);
     }
     return 0;
@@ -124,6 +126,14 @@ bool mkt_fs_watcher_take_change(mkt_fs_watcher *watcher) {
     return changed;
 }
 
+void mkt_fs_watcher_pause(mkt_fs_watcher *watcher, bool paused) {
+    if (!watcher) return;
+    EnterCriticalSection(&watcher->lock);
+    watcher->paused = paused;
+    if (paused) watcher->changed = false;
+    LeaveCriticalSection(&watcher->lock);
+}
+
 void mkt_fs_watcher_free(mkt_fs_watcher *watcher) {
     if (!watcher) return;
     if (watcher->thread) {
@@ -152,6 +162,11 @@ bool mkt_fs_watcher_running(mkt_fs_watcher *watcher) {
 bool mkt_fs_watcher_take_change(mkt_fs_watcher *watcher) {
     (void)watcher;
     return false;
+}
+
+void mkt_fs_watcher_pause(mkt_fs_watcher *watcher, bool paused) {
+    (void)watcher;
+    (void)paused;
 }
 
 void mkt_fs_watcher_free(mkt_fs_watcher *watcher) { free(watcher); }
