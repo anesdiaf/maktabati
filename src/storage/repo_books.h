@@ -57,6 +57,22 @@ mkt_error mkt_repo_scan_error_add(mkt_db *db, const char *rel_path, const char *
 /* Remove errors from a previous scan. */
 mkt_error mkt_repo_scan_errors_clear(mkt_db *db);
 
+typedef struct mkt_scan_error_item {
+    char rel_path[1024];
+    char message[512];
+} mkt_scan_error_item;
+
+typedef struct mkt_scan_error_list {
+    mkt_scan_error_item *items;
+    size_t count;
+    size_t cap;
+} mkt_scan_error_list;
+
+void mkt_scan_error_list_free(mkt_scan_error_list *list);
+
+/* Read every row from scan_errors, in insertion order. */
+mkt_error mkt_repo_scan_errors_list(mkt_db *db, mkt_scan_error_list *out);
+
 /* Move a book record to a new folder and path after the file moved on disk.
  * Keeps the same row id, so metadata and notes stay linked. Clears missing_at. */
 mkt_error mkt_repo_books_move_path(mkt_db *db, long long id, long long category_id,

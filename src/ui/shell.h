@@ -137,6 +137,8 @@ typedef struct mkt_shell_state {
     double scan_start_seconds; /* wall-clock start time of the current or last scan */
     double scan_elapsed_seconds; /* wall-clock duration of the last finished scan */
     bool scan_has_elapsed; /* true after a scan has finished at least once */
+    bool scan_errors_open; /* scan errors dialog */
+    mkt_scan_error_list scan_errors;
     size_t scan_last_revision; /* last scan revision applied to the UI */
     double last_scan_ui_refresh; /* wall-clock time of last incremental UI refresh */
     mkt_import_job *import_job;

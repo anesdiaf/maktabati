@@ -1184,6 +1184,8 @@ static void start_scan(mkt_shell_state *state) {
     state->scan_has_elapsed = false;
     state->scan_last_revision = 0;
     state->last_scan_ui_refresh = mkt_now_seconds();
+    state->scan_errors_open = false;
+    mkt_scan_error_list_free(&state->scan_errors);
     state->scan_job = mkt_scan_job_start(state->db_path, state->root);
     if (!state->scan_job) {
         set_message(state, true, mkt_tr(MKT_S_SCAN_ERR_START));
@@ -4656,11 +4658,56 @@ static void scan_card(cui_ctx *ui, mkt_shell_state *state) {
                          state->scan_report.last_error);
                 cui_muted(ui, line);
             }
+            if (state->scan_report.errors > 0) {
+                if (cui_button(ui, mkt_tr(MKT_S_SCAN_VIEW_ERRORS),
+                               .variant = CUI_BUTTON_OUTLINE)) {
+                    mkt_scan_error_list_free(&state->scan_errors);
+                    if (state->db) {
+                        mkt_repo_scan_errors_list(state->db, &state->scan_errors);
+                    }
+                    state->scan_errors_open = true;
+                }
+            }
             if (state->scan_has_elapsed) {
                 char line[128];
                 snprintf(line, sizeof line, "Scan took %.2f seconds.", state->scan_elapsed_seconds);
                 cui_muted(ui, line);
             }
+        }
+    }
+
+    if (state->scan_errors_open) {
+        bool open = true;
+        cui_dialog(ui, mkt_tr(MKT_S_SCAN_ERRORS_TITLE), &open, .width = 640) {
+            cui_scroll(ui, .id = "scan-errors-scroll", .height = CUI_PX(320)) {
+                cui_column(ui, .gap = 6, .width = CUI_FILL) {
+                    if (state->scan_errors.count == 0) {
+                        cui_muted(ui, "No scan errors.");
+                    } else {
+                        for (size_t i = 0; i < state->scan_errors.count; i++) {
+                            char line[1600];
+                            if (state->scan_errors.items[i].rel_path[0] != '\0') {
+                                snprintf(line, sizeof line, "%s - %s",
+                                         state->scan_errors.items[i].rel_path,
+                                         state->scan_errors.items[i].message);
+                            } else {
+                                snprintf(line, sizeof line, "%s",
+                                         state->scan_errors.items[i].message);
+                            }
+                            cui_text(ui, line);
+                        }
+                    }
+                }
+            }
+            cui_dialog_footer(ui) {
+                if (cui_button(ui, mkt_tr(MKT_S_BOOK_CLOSE))) {
+                    open = false;
+                }
+            }
+        }
+        if (!open) {
+            state->scan_errors_open = false;
+            mkt_scan_error_list_free(&state->scan_errors);
         }
     }
 }

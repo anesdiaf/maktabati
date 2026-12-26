@@ -156,6 +156,44 @@ mkt_error mkt_repo_scan_errors_clear(mkt_db *db) {
     return mkt_db_exec(db, "DELETE FROM scan_errors;");
 }
 
+void mkt_scan_error_list_free(mkt_scan_error_list *list) {
+    if (!list) return;
+    free(list->items);
+    list->items = NULL;
+    list->count = 0;
+    list->cap = 0;
+}
+
+mkt_error mkt_repo_scan_errors_list(mkt_db *db, mkt_scan_error_list *out) {
+    if (!out) return MKT_ERR_IO;
+    memset(out, 0, sizeof *out);
+    sqlite3_stmt *stmt = NULL;
+    if (mkt_db_prepare(db, "SELECT rel_path, message FROM scan_errors ORDER BY id;", &stmt) != MKT_OK) {
+        return MKT_ERR_IO;
+    }
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        if (out->count == out->cap) {
+            size_t next = out->cap ? out->cap * 2 : 16;
+            mkt_scan_error_item *items = realloc(out->items, next * sizeof *items);
+            if (!items) {
+                sqlite3_finalize(stmt);
+                mkt_scan_error_list_free(out);
+                return MKT_ERR_MEMORY;
+            }
+            out->items = items;
+            out->cap = next;
+        }
+        mkt_scan_error_item *it = &out->items[out->count++];
+        memset(it, 0, sizeof *it);
+        const unsigned char *rp = sqlite3_column_text(stmt, 0);
+        const unsigned char *msg = sqlite3_column_text(stmt, 1);
+        if (rp) snprintf(it->rel_path, sizeof it->rel_path, "%s", (const char *)rp);
+        if (msg) snprintf(it->message, sizeof it->message, "%s", (const char *)msg);
+    }
+    sqlite3_finalize(stmt);
+    return MKT_OK;
+}
+
 void mkt_book_list_free(mkt_book_list *list) {
     if (!list) return;
     free(list->items);

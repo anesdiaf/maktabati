@@ -305,6 +305,8 @@ static const char *const g_strings_en[MKT_S_COUNT] = {
 
 
     [MKT_S_SCAN_LAST_ERROR_FMT] = "Last skipped item: %s",
+    [MKT_S_SCAN_VIEW_ERRORS] = "View scan errors",
+    [MKT_S_SCAN_ERRORS_TITLE] = "Scan errors",
 
 
     [MKT_S_IMPORT_TITLE] = "Import Books",
@@ -1496,6 +1498,8 @@ static const char *const g_strings_ar[MKT_S_COUNT] = {
     [MKT_S_SCAN_FAILED] = "تعذر إنهاء الفحص. تحقق من إمكانية الوصول إلى مجلد المكتبة.",
     [MKT_S_SCAN_ERR_START] = "تعذر بدء الفحص.",
     [MKT_S_SCAN_LAST_ERROR_FMT] = "آخر عنصر تم تخطيه: %s",
+    [MKT_S_SCAN_VIEW_ERRORS] = "View scan errors",
+    [MKT_S_SCAN_ERRORS_TITLE] = "Scan errors",
     [MKT_S_IMPORT_TITLE] = "استيراد الكتب",
     [MKT_S_IMPORT_DEST_LABEL] = "الوجهة",
     [MKT_S_IMPORT_DEST_ROOT] = "مجلد المكتبة (بدون فئة)",

@@ -688,7 +688,7 @@ Acceptance criteria:
 
 **Stop for user review and approval.**
 
-### [ ] T36 — Scan error summary
+### [x] T36 — Scan error summary
 
 **Goal:** Show error count plus a "view scan errors" action.
 
