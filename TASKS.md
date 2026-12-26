@@ -698,7 +698,7 @@ Acceptance criteria:
 
 **Stop for user review and approval.**
 
-### [ ] T37 — Watcher coordination during scan
+### [x] T37 — Watcher coordination during scan
 
 **Goal:** Pause or deduplicate watcher events while a scan runs.
 
