@@ -8,6 +8,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
+#ifndef _WIN32
+#include <dirent.h>
+#include <errno.h>
+#include <sys/stat.h>
+#endif
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -193,6 +198,56 @@ static bool list_recursive(const char *root, const char *rel, int depth, mkt_rel
 }
 #endif
 
+#ifndef _WIN32
+static bool list_recursive_posix(const char *root, const char *rel, int depth, mkt_relpath_list *out) {
+    char dir_utf8[4096];
+    if (rel && rel[0] != '\0') {
+        if (!mkt_path_join(root, rel, dir_utf8, sizeof dir_utf8)) return false;
+    } else {
+        size_t len = strlen(root);
+        if (len >= sizeof dir_utf8) return false;
+        memcpy(dir_utf8, root, len + 1);
+    }
+    DIR *d = opendir(dir_utf8);
+    if (!d) return true;
+    struct dirent *ent;
+    while ((ent = readdir(d)) != NULL) {
+        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) continue;
+        char full[4096];
+        int n = snprintf(full, sizeof full, "%s/%s", dir_utf8, ent->d_name);
+        if (n <= 0 || (size_t)n >= sizeof full) continue;
+        struct stat st;
+        if (lstat(full, &st) != 0) continue;
+        if (S_ISLNK(st.st_mode)) continue;
+        if (!S_ISDIR(st.st_mode)) continue;
+
+        char name_utf8[1024];
+        snprintf(name_utf8, sizeof name_utf8, "%s", ent->d_name);
+        if (!mkt_category_name_valid(name_utf8)) continue;
+
+        int child_depth = depth + 1;
+        char child_rel[2048];
+        if (rel && rel[0] != '\0') {
+            n = snprintf(child_rel, sizeof child_rel, "%s/%s", rel, name_utf8);
+        } else {
+            n = snprintf(child_rel, sizeof child_rel, "%s", name_utf8);
+        }
+        if (n <= 0 || (size_t)n >= sizeof child_rel) continue;
+        if (child_depth > MKT_CATEGORY_MAX_DEPTH) continue;
+        if (!list_push(out, child_rel)) {
+            closedir(d);
+            return false;
+        }
+        if (!list_recursive_posix(root, child_rel, child_depth, out)) {
+            closedir(d);
+            return false;
+        }
+    }
+    closedir(d);
+    return true;
+}
+#endif
+
 mkt_error mkt_category_fs_list(const char *root, mkt_relpath_list *out) {
     if (!root || !out) return MKT_ERR_PATH;
     memset(out, 0, sizeof *out);
@@ -212,8 +267,17 @@ mkt_error mkt_category_fs_list(const char *root, mkt_relpath_list *out) {
     }
     return MKT_OK;
 #else
-    (void)root;
-    return MKT_ERR_UNSUPPORTED;
+    struct stat st;
+    if (stat(root, &st) != 0) return MKT_ERR_NOT_FOUND;
+    if (!S_ISDIR(st.st_mode)) return MKT_ERR_PATH;
+    if (!list_recursive_posix(root, "", 0, out)) {
+        mkt_relpath_list_free(out);
+        return MKT_ERR_IO;
+    }
+    if (out->count > 1) {
+        qsort(out->items, out->count, sizeof *out->items, compare_paths);
+    }
+    return MKT_OK;
 #endif
 }
 

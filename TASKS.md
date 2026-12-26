@@ -678,7 +678,7 @@ Acceptance criteria:
 
 **Stop for user review and approval.**
 
-### [ ] T35 — Cross-platform directory walk
+### [x] T35 — Cross-platform directory walk
 
 **Goal:** Implement POSIX scanning for macOS/Linux.
 

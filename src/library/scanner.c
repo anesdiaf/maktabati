@@ -20,6 +20,11 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <dirent.h>
+#include <errno.h>
+#include <sys/stat.h>
+#include <sys/types.h>
 #endif
 
 #define MKT_SCAN_BATCH 100
@@ -566,6 +571,96 @@ static void walk_dir(scan_ctx *ctx, const char *rel, int depth, int mode) {
     } while (FindNextFileW(find, &data));
     FindClose(find);
 }
+#else
+static void walk_dir(scan_ctx *ctx, const char *rel, int depth, int mode) {
+    if (ctx->db_error != MKT_OK || ctx->cancelled) return;
+
+    char dir_utf8[2200];
+    if (rel[0] != '\0') {
+        if (!mkt_path_join(ctx->root, rel, dir_utf8, sizeof dir_utf8)) {
+            record_error(ctx, rel, "Folder path is too long.");
+            return;
+        }
+    } else {
+        size_t len = strlen(ctx->root);
+        if (len >= sizeof dir_utf8) {
+            record_error(ctx, "", "Library folder path is too long.");
+            return;
+        }
+        memcpy(dir_utf8, ctx->root, len + 1);
+    }
+
+    DIR *d = opendir(dir_utf8);
+    if (!d) {
+        if (errno == ENOENT) return;
+        if (errno == EACCES) record_error(ctx, rel, "Folder cannot be opened (access denied).");
+        else record_error(ctx, rel, "Folder cannot be read.");
+        return;
+    }
+
+    struct dirent *ent;
+    while ((ent = readdir(d)) != NULL) {
+        if (ctx->db_error != MKT_OK || ctx->cancelled) break;
+        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) continue;
+
+        char full[2200];
+        int n = snprintf(full, sizeof full, "%s/%s", dir_utf8, ent->d_name);
+        if (n <= 0 || (size_t)n >= sizeof full) {
+            record_error(ctx, rel, "Item path is too long.");
+            continue;
+        }
+
+        struct stat st;
+        if (lstat(full, &st) != 0) continue;
+        if (S_ISLNK(st.st_mode)) continue; /* do not follow links */
+
+        char name_utf8[1024];
+        snprintf(name_utf8, sizeof name_utf8, "%s", ent->d_name);
+
+        char child_rel[1100];
+        if (rel[0] != '\0') {
+            n = snprintf(child_rel, sizeof child_rel, "%s/%s", rel, name_utf8);
+            if (n <= 0 || (size_t)n >= sizeof child_rel) {
+                record_error(ctx, rel, "Item path is too long.");
+                continue;
+            }
+        } else {
+            n = snprintf(child_rel, sizeof child_rel, "%s", name_utf8);
+            if (n <= 0 || (size_t)n >= sizeof child_rel) {
+                record_error(ctx, "", "Item path is too long.");
+                continue;
+            }
+        }
+
+        if (S_ISDIR(st.st_mode)) {
+            int child_depth = depth + 1;
+            if (child_depth > MKT_CATEGORY_MAX_DEPTH) {
+                record_error(ctx, child_rel, "Folder deeper than 20 levels was skipped.");
+                continue;
+            }
+            if (check_cancel(ctx)) break;
+            walk_dir(ctx, child_rel, child_depth, mode);
+        } else if (S_ISREG(st.st_mode)) {
+            if (!mkt_book_filename_supported(name_utf8)) continue;
+            if (check_cancel(ctx)) break;
+            long long size = (long long)st.st_size;
+            unsigned long long sec = 0, nsec = 0;
+#if defined(__APPLE__)
+            sec = (unsigned long long)st.st_mtimespec.tv_sec;
+            nsec = (unsigned long long)st.st_mtimespec.tv_nsec;
+#elif defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE >= 200809L
+            sec = (unsigned long long)st.st_mtim.tv_sec;
+            nsec = (unsigned long long)st.st_mtim.tv_nsec;
+#else
+            sec = (unsigned long long)st.st_mtime;
+            nsec = 0;
+#endif
+            long long mtime_ns = (long long)(sec * 1000000000ULL + nsec);
+            handle_book_file(ctx, rel, name_utf8, child_rel, size, mtime_ns, mode);
+        }
+    }
+    closedir(d);
+}
 #endif
 
 static void scan_free(scan_ctx *ctx) {
@@ -625,12 +720,7 @@ static mkt_error scan_discover_impl(mkt_db *db, const char *root, const mkt_scan
     MKT_LOG_INFO("Discovery started: %s", root);
     notify_progress(&ctx);
 
-#ifdef _WIN32
     walk_dir(&ctx, "", 0, MKT_SCAN_MODE_DISCOVER);
-#else
-    (void)walk_dir;
-    record_error(&ctx, "", "Scanning is not supported on this platform yet.");
-#endif
 
     if (ctx.db_error != MKT_OK) {
         mkt_db_rollback(db);
@@ -742,12 +832,7 @@ static mkt_error scan_enrich_impl(mkt_db *db, const char *root, const mkt_scan_h
     MKT_LOG_INFO("Enrichment started: %s", root);
     notify_progress(&ctx);
 
-#ifdef _WIN32
     walk_dir(&ctx, "", 0, MKT_SCAN_MODE_ENRICH);
-#else
-    (void)walk_dir;
-    record_error(&ctx, "", "Scanning is not supported on this platform yet.");
-#endif
 
     if (ctx.db_error != MKT_OK) {
         mkt_db_rollback(db);

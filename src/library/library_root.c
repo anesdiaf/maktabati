@@ -7,8 +7,10 @@
 #include "storage/repo_categories.h"
 #include "storage/repo_settings.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <wchar.h>
 
 #ifdef _WIN32
@@ -32,8 +34,13 @@ mkt_error mkt_library_validate_root(const char *root) {
     if (!(attrs & FILE_ATTRIBUTE_DIRECTORY)) return MKT_ERR_PATH;
     return MKT_OK;
 #else
-    (void)root;
-    return MKT_ERR_UNSUPPORTED;
+    struct stat st;
+    if (stat(root, &st) != 0) {
+        if (errno == ENOENT) return MKT_ERR_NOT_FOUND;
+        return MKT_ERR_PERMISSION;
+    }
+    if (!S_ISDIR(st.st_mode)) return MKT_ERR_PATH;
+    return MKT_OK;
 #endif
 }
 
