@@ -623,7 +623,7 @@ Acceptance criteria:
 
 **Stop for user review and approval.**
 
-### [~] T29 — Incremental UI refresh during scan
+### [x] T29 — Incremental UI refresh during scan
 
 **Goal:** Refresh the library view after each committed batch.
 
@@ -631,17 +631,6 @@ Acceptance criteria:
 - Book count grows while the scan runs.
 - No repeated full reloads.
 - Final refresh runs once.
-
-**Stop for user review and approval.**
-
-### [ ] T30 — Cheap-first covers (disabled: cover generation during discovery was too slow; deferred)
-
-**Goal:** Use generated title covers during discovery; extract real covers later.
-
-Acceptance criteria:
-- Every new book has a readable cover immediately.
-- Custom covers are never replaced.
-- Real cover extraction still happens in the enrichment pass.
 
 **Stop for user review and approval.**
 
