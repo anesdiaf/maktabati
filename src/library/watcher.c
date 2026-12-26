@@ -1,6 +1,7 @@
 #include "library/watcher.h"
 
 #include "app/log.h"
+#include "platform/win_path.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -67,7 +68,7 @@ static DWORD WINAPI watcher_thread(LPVOID arg) {
 mkt_fs_watcher *mkt_fs_watcher_start(const char *root) {
     if (!root || root[0] == '\0') return NULL;
     wchar_t root_w[1024];
-    if (MultiByteToWideChar(CP_UTF8, 0, root, -1, root_w, 1024) <= 0) return NULL;
+    if (!mkt_win32_utf8_to_wide(root, root_w, 1024)) return NULL;
     for (wchar_t *p = root_w; *p; p++) {
         if (*p == L'/') *p = L'\\';
     }

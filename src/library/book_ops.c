@@ -3,6 +3,7 @@
 #include "app/log.h"
 #include "library/category_fs.h"
 #include "library/library_root.h"
+#include "platform/win_path.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -40,7 +41,7 @@ mkt_error mkt_book_relocate(const char *root, const char *source_rel,
 
 #ifdef _WIN32
 static bool to_wide_path(const char *utf8, wchar_t *out, int cap) {
-    return MultiByteToWideChar(CP_UTF8, 0, utf8, -1, out, cap) > 0;
+    return mkt_win32_utf8_to_wide(utf8, out, cap);
 }
 
 static mkt_error map_file_error(DWORD e) {

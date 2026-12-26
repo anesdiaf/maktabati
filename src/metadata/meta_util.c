@@ -3,6 +3,7 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
+#include "platform/win_path.h"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -13,8 +14,8 @@ FILE *mkt_meta_fopen(const char *utf8_path) {
     if (!utf8_path || !utf8_path[0]) return NULL;
 #ifdef _WIN32
     wchar_t wide[1400];
-    if (MultiByteToWideChar(CP_UTF8, 0, utf8_path, -1, wide,
-                            (int)(sizeof wide / sizeof wide[0])) <= 0) {
+    if (!mkt_win32_utf8_to_wide(utf8_path, wide,
+                                 (int)(sizeof wide / sizeof wide[0]))) {
         return NULL;
     }
     return _wfopen(wide, L"rb");
@@ -48,8 +49,8 @@ bool mkt_meta_pdf_path(const char *utf8_path, char *narrow, size_t narrow_cap,
         return true;
     }
     wchar_t wide[1400];
-    if (MultiByteToWideChar(CP_UTF8, 0, utf8_path, -1, wide,
-                            (int)(sizeof wide / sizeof wide[0])) <= 0) {
+    if (!mkt_win32_utf8_to_wide(utf8_path, wide,
+                                 (int)(sizeof wide / sizeof wide[0]))) {
         return false;
     }
     wchar_t short_wide[1400];

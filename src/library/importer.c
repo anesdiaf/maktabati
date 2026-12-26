@@ -3,6 +3,7 @@
 #include "app/log.h"
 #include "library/category_fs.h"
 #include "library/library_root.h"
+#include "platform/win_path.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,7 +25,7 @@ static const char *base_name(const char *path) {
 
 static bool to_wide_path(const char *utf8, wchar_t *out, int cap) {
 #ifdef _WIN32
-    return MultiByteToWideChar(CP_UTF8, 0, utf8, -1, out, cap) > 0;
+    return mkt_win32_utf8_to_wide(utf8, out, cap);
 #else
     (void)utf8;
     (void)out;

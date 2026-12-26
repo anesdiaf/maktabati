@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <wchar.h>
+#include "platform/win_path.h"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -12,7 +13,7 @@
 #ifdef _WIN32
 static bool to_wide(const char *utf8, wchar_t *out, int cap) {
     if (!utf8 || utf8[0] == '\0') return false;
-    return MultiByteToWideChar(CP_UTF8, 0, utf8, -1, out, cap) > 0;
+    return mkt_win32_utf8_to_wide(utf8, out, cap);
 }
 #endif
 

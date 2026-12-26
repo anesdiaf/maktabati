@@ -3,11 +3,15 @@
 #include "library/scanner.h"
 #include "library/watcher.h"
 #include "platform/data_dir.h"
+#include "platform/win_path.h"
 #include "storage/db.h"
 #include "storage/migrate.h"
 
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef _WIN32
+#include <direct.h>
+#endif
 #include <string.h>
 
 #ifdef _WIN32
@@ -45,7 +49,7 @@ static bool remove_tree_w(const wchar_t *path) {
 
 static bool write_file_utf8(const char *path, const char *text) {
     wchar_t wide[1400];
-    if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 1400) <= 0) return false;
+    if (!mkt_win32_utf8_to_wide(path, wide, 1400)) return false;
     FILE *f = _wfopen(wide, L"wb");
     if (!f) return false;
     fputs(text, f);
@@ -55,7 +59,7 @@ static bool write_file_utf8(const char *path, const char *text) {
 
 static bool delete_file_utf8(const char *path) {
     wchar_t wide[1400];
-    if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 1400) <= 0) return false;
+    if (!mkt_win32_utf8_to_wide(path, wide, 1400)) return false;
     return DeleteFileW(wide) != 0;
 }
 
@@ -70,7 +74,20 @@ static bool mkdirs_utf8(const char *path) {
             *p = saved;
         }
     }
-    return CreateDirectoryW(wide, NULL) || GetLastError() == ERROR_ALREADY_EXISTS;
+    wchar_t final_path[1400];
+    wcsncpy(final_path, wide, 1399);
+    final_path[1399] = L'\0';
+    for (wchar_t *p = final_path; *p; p++) {
+        if (*p == L'/') *p = L'\\';
+    }
+    if (wcslen(final_path) >= 260 && wcsncmp(final_path, L"\\\\?\\", 4) != 0) {
+        if (final_path[1] == L':' || final_path[1] == L'?') {
+            /* drive letter path */
+            memmove(final_path + 4, final_path, (wcslen(final_path) + 1) * sizeof(wchar_t));
+            memcpy(final_path, L"\\\\?\\", 4 * sizeof(wchar_t));
+        }
+    }
+    return CreateDirectoryW(final_path, NULL) || GetLastError() == ERROR_ALREADY_EXISTS;
 }
 #endif
 
@@ -290,6 +307,37 @@ int main(void) {
     check(rep.last_error[0] != '\0', "too-deep folder gives a message");
     check(rep.files_found == 4, "scan continues after depth error");
     check(count_books(&db) == 4, "book in too-deep folder not indexed");
+
+    /* A book in a folder with a long path (>260 chars) is still scanned. */
+    {
+        char cwd[1024];
+        if (_getcwd(cwd, sizeof cwd)) {
+            char longroot[1200];
+            snprintf(longroot, sizeof longroot, "%s/test_scan_tmp/longroot", cwd);
+            check(mkdirs_utf8(longroot), "create long root");
+            char long_name[250];
+            memset(long_name, 'a', sizeof long_name - 1);
+            long_name[sizeof long_name - 1] = '\0';
+            char long_dir[1400];
+            snprintf(long_dir, sizeof long_dir, "%s/%s", longroot, long_name);
+            check(mkdirs_utf8(long_dir), "create long-named folder");
+            char long_book[1500];
+            snprintf(long_book, sizeof long_book, "%s/deepbook.pdf", long_dir);
+            check(write_file_utf8(long_book, "long path book"), "write book in long path");
+            /* Separate db for the absolute root. */
+            char long_db[1200];
+            snprintf(long_db, sizeof long_db, "%s/test_scan_tmp/long.db", cwd);
+            mkt_db ldb;
+            check(mkt_db_open(&ldb, long_db) == MKT_OK, "open long-path db");
+            check(mkt_migrate(&ldb, "test_scan_tmp/backups") == MKT_OK, "migrate long-path db");
+            check(mkt_library_set_root(&ldb, longroot) == MKT_OK, "set long-path root");
+            mkt_scan_report lrep;
+            check(mkt_scan_library(&ldb, longroot, NULL, &lrep) == MKT_OK, "scan long path completes");
+            check(lrep.files_found == 1, "long-path scan finds the book");
+            check(lrep.books_added == 1, "long-path book added");
+            mkt_db_close(&ldb);
+        }
+    }
 
     /* Cancelled scan keeps what it found and does not mark missing files. */
     check(delete_file_utf8("test_scan_tmp/root/Fiction/story.doc"), "delete doc book before cancel test");

@@ -1,4 +1,5 @@
 #include "platform/data_dir.h"
+#include "platform/win_path.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,8 +31,7 @@ static bool env_utf8(const wchar_t *name, char *out, size_t cap) {
 }
 
 static bool to_wide(const char *utf8, wchar_t *out, int cap) {
-    int n = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, out, cap);
-    return n > 0;
+    return mkt_win32_utf8_to_wide(utf8, out, cap);
 }
 #endif
 

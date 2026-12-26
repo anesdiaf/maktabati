@@ -668,7 +668,7 @@ Acceptance criteria:
 
 **Stop for user review and approval.**
 
-### [ ] T34 — Long-path handling on Windows
+### [x] T34 — Long-path handling on Windows
 
 **Goal:** Use `\\?\` prefixes for paths over 260 characters.
 

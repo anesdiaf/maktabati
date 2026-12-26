@@ -3,6 +3,7 @@
 #include "app/log.h"
 #include "library/category_fs.h"
 #include "platform/data_dir.h"
+#include "platform/win_path.h"
 #include "storage/repo_categories.h"
 #include "storage/repo_settings.h"
 
@@ -19,7 +20,7 @@ mkt_error mkt_library_validate_root(const char *root) {
     if (!root || root[0] == '\0') return MKT_ERR_PATH;
 #ifdef _WIN32
     wchar_t wide[1024];
-    if (MultiByteToWideChar(CP_UTF8, 0, root, -1, wide, (int)(sizeof wide / sizeof wide[0])) <= 0) {
+    if (!mkt_win32_utf8_to_wide(root, wide, (int)(sizeof wide / sizeof wide[0]))) {
         return MKT_ERR_PATH;
     }
     DWORD attrs = GetFileAttributesW(wide);

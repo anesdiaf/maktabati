@@ -2,6 +2,7 @@
 
 #include "app/log.h"
 #include "platform/data_dir.h"
+#include "platform/win_path.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -115,7 +116,7 @@ mkt_error mkt_category_relpath_valid(const char *rel_path, int *depth_out) {
 
 #ifdef _WIN32
 static bool to_wide_path(const char *utf8, wchar_t *out, int cap) {
-    return MultiByteToWideChar(CP_UTF8, 0, utf8, -1, out, cap) > 0;
+    return mkt_win32_utf8_to_wide(utf8, out, cap);
 }
 
 /* Build the full wide path root + rel (rel uses '/'). */

@@ -1,6 +1,7 @@
 #include "metadata/image_util.h"
 
 #include <limits.h>
+#include "platform/win_path.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,8 +34,8 @@
 static FILE *image_fopen_write(const char *utf8_path) {
 #ifdef _WIN32
     wchar_t wide[1400];
-    if (MultiByteToWideChar(CP_UTF8, 0, utf8_path, -1, wide,
-                            (int)(sizeof wide / sizeof wide[0])) <= 0) {
+    if (!mkt_win32_utf8_to_wide(utf8_path, wide,
+                                 (int)(sizeof wide / sizeof wide[0]))) {
         return NULL;
     }
     return _wfopen(wide, L"wb");

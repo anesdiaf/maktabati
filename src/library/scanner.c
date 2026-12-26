@@ -7,6 +7,7 @@
 #include "library/library_root.h"
 #include "metadata/metadata.h"
 #include "platform/data_dir.h"
+#include "platform/win_path.h"
 #include "storage/repo_books.h"
 #include "storage/repo_categories.h"
 
@@ -201,7 +202,7 @@ static bool scan_file_content_hash(scan_ctx *ctx, const char *rel, char *out, si
     if (!mkt_path_join(ctx->root, rel, full, sizeof full)) return false;
 #ifdef _WIN32
     wchar_t wfull[2200];
-    if (MultiByteToWideChar(CP_UTF8, 0, full, -1, wfull, 2200) <= 0) return false;
+    if (!mkt_win32_utf8_to_wide(full, wfull, 2200)) return false;
     FILE *f = _wfopen(wfull, L"rb");
 #else
     FILE *f = fopen(full, "rb");
@@ -465,7 +466,7 @@ static void handle_book_file(scan_ctx *ctx, const char *dir_rel, const char *fil
 
 #ifdef _WIN32
 static bool to_wide(const char *utf8, wchar_t *out, int cap) {
-    return MultiByteToWideChar(CP_UTF8, 0, utf8, -1, out, cap) > 0;
+    return mkt_win32_utf8_to_wide(utf8, out, cap);
 }
 
 static long long file_size_from(const WIN32_FIND_DATAW *d) {

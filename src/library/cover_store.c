@@ -5,6 +5,7 @@
 #include "metadata/cover_gen.h"
 #include "metadata/image_util.h"
 #include "platform/data_dir.h"
+#include "platform/win_path.h"
 #include "storage/repo_books.h"
 
 #include <stdio.h>
@@ -19,8 +20,7 @@
 static FILE *cover_fopen_write(const char *utf8_path) {
 #ifdef _WIN32
     wchar_t wide[1400];
-    if (MultiByteToWideChar(CP_UTF8, 0, utf8_path, -1, wide,
-                            (int)(sizeof wide / sizeof wide[0])) <= 0) {
+    if (!mkt_win32_utf8_to_wide(utf8_path, wide, (int)(sizeof wide / sizeof wide[0]))) {
         return NULL;
     }
     return _wfopen(wide, L"wb");
@@ -32,8 +32,7 @@ static FILE *cover_fopen_write(const char *utf8_path) {
 static FILE *cover_fopen_read(const char *utf8_path) {
 #ifdef _WIN32
     wchar_t wide[1400];
-    if (MultiByteToWideChar(CP_UTF8, 0, utf8_path, -1, wide,
-                            (int)(sizeof wide / sizeof wide[0])) <= 0) {
+    if (!mkt_win32_utf8_to_wide(utf8_path, wide, (int)(sizeof wide / sizeof wide[0]))) {
         return NULL;
     }
     return _wfopen(wide, L"rb");
@@ -45,8 +44,7 @@ static FILE *cover_fopen_read(const char *utf8_path) {
 static void cover_file_remove(const char *utf8_path) {
 #ifdef _WIN32
     wchar_t wide[1400];
-    if (MultiByteToWideChar(CP_UTF8, 0, utf8_path, -1, wide,
-                            (int)(sizeof wide / sizeof wide[0])) > 0) {
+    if (mkt_win32_utf8_to_wide(utf8_path, wide, (int)(sizeof wide / sizeof wide[0]))) {
         DeleteFileW(wide);
     }
 #else
