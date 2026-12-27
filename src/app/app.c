@@ -23,7 +23,7 @@ static void app_frame(cui_ctx *ui, void *user) {
     mkt_app *app = user;
     static bool fonts_ready = false;
     if (!fonts_ready) {
-        mkt_ui_init_fonts(ui);
+        mkt_ui_apply_fonts(ui, &app->shell);
         fonts_ready = true;
     }
     cui_column(ui, .width = CUI_FILL, .height = CUI_FILL) {

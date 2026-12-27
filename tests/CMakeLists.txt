@@ -52,6 +52,7 @@ set(MKT_SHELL_SOURCES
     ${CMAKE_SOURCE_DIR}/src/library/watcher.c
     ${MKT_METADATA_SOURCES}
     ${CMAKE_SOURCE_DIR}/src/platform/data_dir.c
+    ${CMAKE_SOURCE_DIR}/src/platform/http_download.c
     ${CMAKE_SOURCE_DIR}/src/platform/shell_ops.c
     ${CMAKE_SOURCE_DIR}/src/storage/db.c
     ${CMAKE_SOURCE_DIR}/src/storage/migrate.c
@@ -66,6 +67,7 @@ set(MKT_SHELL_SOURCES
     ${CMAKE_SOURCE_DIR}/src/search/search.c
     ${CMAKE_SOURCE_DIR}/src/ui/book_card.c
     ${CMAKE_SOURCE_DIR}/src/ui/cover_cache.c
+    ${CMAKE_SOURCE_DIR}/src/ui/font_catalog.c
     ${CMAKE_SOURCE_DIR}/src/ui/shell.c
     ${CMAKE_SOURCE_DIR}/src/ui/reader_palette.c
     ${CMAKE_SOURCE_DIR}/src/ui/strings.c)
@@ -74,7 +76,7 @@ add_executable(test_shell test_shell.c ${MKT_SHELL_SOURCES})
 target_include_directories(test_shell PRIVATE ${CMAKE_SOURCE_DIR}/src ${MKT_THIRD_PARTY_INCLUDE})
 target_link_libraries(test_shell PRIVATE cui::cui sqlite3 ${MKT_METADATA_LIBS})
 if(WIN32)
-    target_link_libraries(test_shell PRIVATE shell32)
+    target_link_libraries(test_shell PRIVATE shell32 winhttp)
 endif()
 if(MSVC)
     target_compile_options(test_shell PRIVATE /W4 /utf-8)

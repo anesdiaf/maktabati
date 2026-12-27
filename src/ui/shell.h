@@ -248,6 +248,8 @@ typedef struct mkt_shell_state {
     int accent_index;
     bool follow_system_theme;
     int reader_palette_id;
+    char font_en[128]; /* selected English UI font family, "" = system default */
+    char font_ar[128]; /* selected Arabic UI font family, "" = system default */
     int ui_language; /* 0 English, 1 Arabic */
     bool first_run_prompt;
     int first_run_lang;
@@ -363,6 +365,9 @@ bool mkt_shell_save_metadata_edit(mkt_shell_state *state);
 
 /* Load the Arabic fallback font once for this CUI context. */
 void mkt_ui_init_fonts(cui_ctx *ui);
+
+/* Apply the user-selected UI fonts (if cached) on top of the system fallback. */
+void mkt_ui_apply_fonts(cui_ctx *ui, const mkt_shell_state *state);
 
 /* Select the Categories page view and persist it in the settings table under
  * "categories_view". The in-memory view changes even when saving fails;
