@@ -490,6 +490,7 @@ void mkt_shell_open_category_page(mkt_shell_state *state, long long category_id)
     if (!state) return;
     state->category_page_open = true;
     state->category_page_id = category_id;
+    state->category_subcats_open = false;
     state->focused_book_id = 0;
     state->built_books = 0;
     category_search_reset(state);
@@ -3444,28 +3445,36 @@ static void category_page(cui_ctx *ui, mkt_shell_state *state) {
         return;
     }
 
-    if (page_id != 0 && category_has_children(state, page_id)) {
-        cui_label(ui, mkt_tr(MKT_S_CATEGORY_SUBCATEGORIES));
-        category_tile_action sub_action;
-        memset(&sub_action, 0, sizeof sub_action);
-        cui_box(ui, .dir = CUI_GRID, .columns = 4, .min_column_width = 200, .gap = 12,
-                .width = CUI_FILL) {
-            for (size_t i = 0; i < state->cats.count; i++) {
-                const mkt_category *cat = &state->cats.items[i];
-                if (cat->parent_id != page_id) continue;
-                category_tile(ui, state, cat->id, cat->name, "",
-                              category_book_count(state, cat->id), &sub_action);
-            }
-        }
-        if (sub_action.kind == MKT_CATEGORY_ACTION_OPEN) {
-            state->selected_id = sub_action.id;
-            mkt_shell_open_category_page(state, sub_action.id);
-            cui_scroll_to(ui, scroll_id, 0.0f);
-            return;
-        }
-        run_category_card_action(state, &sub_action);
-    }
 
+    if (page_id != 0 && category_has_children(state, page_id)) {
+        char toggle_label[160];
+        snprintf(toggle_label, sizeof toggle_label, "%s %s",
+                 state->category_subcats_open ? "\xe2\x96\xbc" : "\xe2\x96\xb6",
+                 mkt_tr(MKT_S_CATEGORY_SUBCATEGORIES));
+        if (cui_button(ui, toggle_label, .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) {
+            state->category_subcats_open = !state->category_subcats_open;
+        }
+        if (state->category_subcats_open) {
+            category_tile_action sub_action;
+            memset(&sub_action, 0, sizeof sub_action);
+            cui_box(ui, .dir = CUI_GRID, .columns = 4, .min_column_width = 200, .gap = 12,
+                    .width = CUI_FILL) {
+                for (size_t i = 0; i < state->cats.count; i++) {
+                    const mkt_category *cat = &state->cats.items[i];
+                    if (cat->parent_id != page_id) continue;
+                    category_tile(ui, state, cat->id, cat->name, "",
+                                  category_book_count(state, cat->id), &sub_action);
+                }
+            }
+            if (sub_action.kind == MKT_CATEGORY_ACTION_OPEN) {
+                state->selected_id = sub_action.id;
+                mkt_shell_open_category_page(state, sub_action.id);
+                cui_scroll_to(ui, scroll_id, 0.0f);
+                return;
+            }
+            run_category_card_action(state, &sub_action);
+        }
+    }
     category_search_bar(ui, state);
     bool searching = text_has_tokens(state->category_search_text);
     char count[96];

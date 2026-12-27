@@ -253,6 +253,7 @@ typedef struct mkt_shell_state {
     int font_size; /* UI font size percentage, 100 = default */
     long long last_category_click_id;
     double last_category_click_time;
+    bool category_subcats_open;
     int ui_language; /* 0 English, 1 Arabic */
     bool first_run_prompt;
     int first_run_lang;
