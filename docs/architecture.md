@@ -674,6 +674,15 @@ and a note explains that app metadata is separate from the document file.
   independent of the Library search query. Opening another category/sub-category
   page or closing the category page resets it. `mkt_shell_set_category_search_text`
   sets or clears it directly and reruns the filter.
+- **Grouping:** the category page has a "Group by" segmented control with
+  three options: None (flat list/grid), Sub-category (one heading per direct
+  sub-category), and Collection (one heading per collection; a book in several
+  collections appears in each, and books in no collection get a "No collection"
+  group). Grouping is in-memory and does not change database storage. The
+  selected value is stored in `state->category_group_by` (0/1/2) and persisted
+  under the `category_group_by` settings key by `mkt_shell_set_category_group_by`,
+  then restored when shell state initializes. The grouping control and the
+  List/Grid view toggle share one row laid out with `CUI_JUSTIFY_BETWEEN`.
 - **Category counts on the Categories page:** each Grid tile and List tree
   label shows its book total (for example `MainA (11)`), from the
   same whole-library `cat_counts` table; Uncategorized shows the indexed root
