@@ -4,6 +4,10 @@
 #include "metadata/meta_util.h"
 #include "platform/data_dir.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -416,6 +420,103 @@ bool mkt_cover_generate(const char *title, const char *author, mkt_cover_image *
     }
     const gen_palette *pal = palette_for(title);
     draw_frame(rgb, pal);
+
+    /* Decode early to detect Arabic. */
+    unsigned int title_cps_early[GEN_MAX_TITLE_CPS];
+    int title_n_early = decode_title(title, title_cps_early, GEN_MAX_TITLE_CPS);
+    unsigned int author_cps_early[128];
+    int author_n_early = 0;
+    if (author && author[0]) author_n_early = decode_title(author, author_cps_early, 128);
+    bool has_ar = has_arabic(title_cps_early, title_n_early) ||
+                  (author_n_early > 0 && has_arabic(author_cps_early, author_n_early));
+
+#ifdef _WIN32
+    if (has_ar) {
+        /* Use GDI to render Arabic with proper shaping and bidi. */
+        free(font_data);
+        /* Build a 24-bit DIB and copy rgb into it. */
+        BITMAPINFO bmi;
+        memset(&bmi, 0, sizeof bmi);
+        bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bmi.bmiHeader.biWidth = GEN_W;
+        bmi.bmiHeader.biHeight = -GEN_H; /* top-down */
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 24;
+        bmi.bmiHeader.biCompression = BI_RGB;
+        void *bits = NULL;
+        HDC screen = GetDC(NULL);
+        HBITMAP dib = CreateDIBSection(screen, &bmi, DIB_RGB_COLORS, &bits, NULL, 0);
+        if (dib && bits) {
+            /* Copy rgb (RGB) into DIB (BGR). */
+            for (int y = 0; y < GEN_H; y++) {
+                unsigned char *src = rgb + (size_t)y * GEN_W * 3;
+                unsigned char *dst = (unsigned char *)bits + (size_t)y * GEN_W * 3;
+                for (int x = 0; x < GEN_W; x++) {
+                    dst[x*3+0] = src[x*3+2];
+                    dst[x*3+1] = src[x*3+1];
+                    dst[x*3+2] = src[x*3+0];
+                }
+            }
+            HDC dc = CreateCompatibleDC(screen);
+            HBITMAP oldbmp = (HBITMAP)SelectObject(dc, dib);
+            SetBkMode(dc, TRANSPARENT);
+            /* Title font. */
+            HFONT hfont = CreateFontW(48, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+                                      DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                                      CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+            HFONT oldfont = (HFONT)SelectObject(dc, hfont);
+            COLORREF text_color = RGB(pal->text.r, pal->text.g, pal->text.b);
+            SetTextColor(dc, text_color);
+            /* Convert title to wide string. */
+            /* Simple UTF-8 to UTF-16 conversion. */
+            int wlen = MultiByteToWideChar(CP_UTF8, 0, title, -1, NULL, 0);
+            wchar_t *wtitle = (wchar_t *)malloc((size_t)wlen * sizeof(wchar_t));
+            if (wtitle) MultiByteToWideChar(CP_UTF8, 0, title, -1, wtitle, wlen);
+            RECT tr = { 40, 132, GEN_W - 40, 652 };
+            DrawTextW(dc, wtitle ? wtitle : L"", -1, &tr,
+                      DT_CENTER | DT_VCENTER | DT_WORDBREAK | DT_RTLREADING);
+            free(wtitle);
+            /* Author. */
+            HFONT hfont2 = CreateFontW(26, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                                       DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                                       CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+            SelectObject(dc, hfont2);
+            SetTextColor(dc, RGB(pal->muted.r, pal->muted.g, pal->muted.b));
+            int wlen2 = MultiByteToWideChar(CP_UTF8, 0, author ? author : "", -1, NULL, 0);
+            wchar_t *wauthor = (wchar_t *)malloc((size_t)wlen2 * sizeof(wchar_t));
+            if (wauthor) MultiByteToWideChar(CP_UTF8, 0, author ? author : "", -1, wauthor, wlen2);
+            RECT ar = { 40, 760, GEN_W - 40, 840 };
+            DrawTextW(dc, wauthor ? wauthor : L"", -1, &ar,
+                      DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_RTLREADING);
+            free(wauthor);
+            SelectObject(dc, oldfont);
+            DeleteObject(hfont);
+            DeleteObject(hfont2);
+            SelectObject(dc, oldbmp);
+            DeleteDC(dc);
+            /* Copy DIB back to rgb. */
+            for (int y = 0; y < GEN_H; y++) {
+                unsigned char *src = (unsigned char *)bits + (size_t)y * GEN_W * 3;
+                unsigned char *dst = rgb + (size_t)y * GEN_W * 3;
+                for (int x = 0; x < GEN_W; x++) {
+                    dst[x*3+0] = src[x*3+2];
+                    dst[x*3+1] = src[x*3+1];
+                    dst[x*3+2] = src[x*3+0];
+                }
+            }
+        }
+        if (dib) DeleteObject(dib);
+        ReleaseDC(NULL, screen);
+
+        unsigned char *jpeg = NULL;
+        size_t jpeg_size = 0;
+        bool ok = mkt_image_encode_jpeg(rgb, GEN_W, GEN_H, 86, &jpeg, &jpeg_size);
+        free(rgb);
+        if (!ok) return false;
+        return mkt_cover_adopt(out, jpeg, jpeg_size);
+    }
+#endif
+    /* Non-Arabic or non-Windows: fall through to stbtt path. */
 
     unsigned int title_cps[GEN_MAX_TITLE_CPS];
     int title_n = decode_title(title, title_cps, GEN_MAX_TITLE_CPS);
