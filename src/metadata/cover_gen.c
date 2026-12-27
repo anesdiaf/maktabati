@@ -364,6 +364,26 @@ static bool load_cover_font(stbtt_fontinfo *font, unsigned char **data, size_t *
     return false;
 }
 
+static bool has_arabic(const unsigned int *cps, int n) {
+    for (int i = 0; i < n; i++) {
+        if ((cps[i] >= 0x0600u && cps[i] <= 0x06FFu) ||
+            (cps[i] >= 0x0750u && cps[i] <= 0x077Fu) ||
+            (cps[i] >= 0x08A0u && cps[i] <= 0x08FFu) ||
+            (cps[i] >= 0xFB50u && cps[i] <= 0xFDFFu) ||
+            (cps[i] >= 0xFE70u && cps[i] <= 0xFEFFu))
+            return true;
+    }
+    return false;
+}
+
+static void reverse_codepoints(unsigned int *cps, int n) {
+    for (int i = 0; i < n / 2; i++) {
+        unsigned int t = cps[i];
+        cps[i] = cps[n - 1 - i];
+        cps[n - 1 - i] = t;
+    }
+}
+
 static int decode_title(const char *title, unsigned int *cps, int max_cps) {
     size_t pos = 0;
     int n = 0;
@@ -373,6 +393,7 @@ static int decode_title(const char *title, unsigned int *cps, int max_cps) {
         if (cp < 0x20) cp = ' ';
         cps[n++] = cp;
     }
+    if (has_arabic(cps, n)) reverse_codepoints(cps, n);
     return n;
 }
 
