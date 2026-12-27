@@ -3204,7 +3204,7 @@ static void render_book_grid(cui_ctx *ui, mkt_shell_state *state, const mkt_book
     int cols = (int)((avail + 8.0f) / (188.0f));
     if (cols < 1) cols = 1;
     int n = (int)books->count;
-    cui_scroll(ui, .id = "category-grid-scroll", .width = CUI_PX(avail), .height = CUI_PX(browser_height(ui)), .gap = 8) {
+    cui_column(ui, .width = CUI_PX(avail), .gap = 8) {
         for (int i = 0; i < n; i += cols) {
             cui_row(ui, .gap = 8) {
                 for (int c = 0; c < cols && i + c < n; c++) {
