@@ -922,6 +922,7 @@ void mkt_shell_state_init(mkt_shell_state *state, mkt_db *db, const char *db_pat
             state->font_size = sz;
         }
     }
+    if (db_path) snprintf(state->db_path, sizeof state->db_path, "%s", db_path);
     mkt_shell_refresh_library(state);
     /* Scan the library each time the app starts. */
     if (state->db && state->root_valid && state->db_path[0] != '\0') {
