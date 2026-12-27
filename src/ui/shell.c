@@ -3199,7 +3199,7 @@ static void library_search_bar(cui_ctx *ui, mkt_shell_state *state) {
 static void render_book_grid(cui_ctx *ui, mkt_shell_state *state, const mkt_book_list *books, const size_t *order) {
     if (!state->has_root || !state->root_valid || !state->db) return;
     if (!books || books->count == 0) return;
-    float grid_w = cui_viewport_size(ui).x * 0.5f;
+    float grid_w = cui_viewport_size(ui).x;
     if (grid_w < 180.0f) grid_w = 180.0f;
     int cols = (int)(grid_w / 180.0f);
     if (cols < 1) cols = 1;
