@@ -7252,11 +7252,21 @@ static void sidebar(cui_ctx *ui, mkt_shell_state *state, bool full_width) {
                .gap = 2,
                .bg = CUI_COLOR_SURFACE_MUTED) {
         cui_box(ui, .pad_x = 8, .pad_y = 8) {
-            cui_text(ui, mkt_tr(MKT_S_APP_NAME),
-                     .font = CUI_FONT_DISPLAY,
-                     .size = 24,
-                     .align = CUI_TEXT_LEFT,
-                     .direction = CUI_DIRECTION_AUTO);
+            static cui_texture sidebar_logo = 0;
+            static int sidebar_logo_loaded = 0;
+            if (!sidebar_logo_loaded) {
+                int w = 0, h = 0;
+                sidebar_logo = cui_image_load(ui, "assets/logo.png", &w, &h);
+                sidebar_logo_loaded = 1;
+            }
+            cui_row(ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
+                if (sidebar_logo) cui_image(ui, sidebar_logo, .width = CUI_PX(28), .height = CUI_PX(28));
+                cui_text(ui, mkt_tr(MKT_S_APP_NAME),
+                         .font = CUI_FONT_DISPLAY,
+                         .size = 24,
+                         .align = CUI_TEXT_LEFT,
+                         .direction = CUI_DIRECTION_AUTO);
+            }
         }
         cui_gap(ui, 8);
         cui_nav_section(ui, mkt_tr(MKT_S_NAV_SECTION_LIBRARY));
