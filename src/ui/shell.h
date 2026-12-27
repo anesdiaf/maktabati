@@ -250,6 +250,7 @@ typedef struct mkt_shell_state {
     int reader_palette_id;
     char font_en[128]; /* selected English UI font family, "" = system default */
     char font_ar[128]; /* selected Arabic UI font family, "" = system default */
+    int font_size; /* UI font size percentage, 100 = default */
     int ui_language; /* 0 English, 1 Arabic */
     bool first_run_prompt;
     int first_run_lang;

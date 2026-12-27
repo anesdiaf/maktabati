@@ -36,6 +36,7 @@
 #define MKT_SETTINGS_KEY_UI_LANGUAGE "ui_language"
 #define MKT_SETTINGS_KEY_FONT_EN "font_en"
 #define MKT_SETTINGS_KEY_FONT_AR "font_ar"
+#define MKT_SETTINGS_KEY_FONT_SIZE "font_size"
 
 static const mkt_string_id g_page_labels[MKT_PAGE_COUNT] = {
     [MKT_PAGE_LIBRARY] = MKT_S_NAV_LIBRARY,
@@ -844,6 +845,7 @@ void mkt_shell_state_init(mkt_shell_state *state, mkt_db *db, const char *db_pat
     state->follow_system_theme = false;
     state->reader_palette_id = 0;
     state->font_en[0] = '\0';
+    state->font_size = 100;
     state->font_ar[0] = '\0';
     state->ui_language = 0;
     state->library_sort = MKT_LIBRARY_SORT_TITLE;
@@ -910,6 +912,14 @@ void mkt_shell_state_init(mkt_shell_state *state, mkt_db *db, const char *db_pat
             snprintf(state->font_ar, sizeof state->font_ar, "%s", value);
         } else {
             state->font_ar[0] = '\0';
+        }
+        found = false;
+        if (mkt_settings_get(db, MKT_SETTINGS_KEY_FONT_SIZE, value, sizeof value, &found) ==
+                MKT_OK && found) {
+            int sz = atoi(value);
+            if (sz < 50) sz = 50;
+            if (sz > 200) sz = 200;
+            state->font_size = sz;
         }
     }
     mkt_shell_refresh_library(state);
@@ -5369,6 +5379,22 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
                 if (font_changed) mkt_ui_apply_fonts(ui, state);
             }
         }
+        cui_gap(ui, 6);
+        cui_text(ui, "Font size", .font = CUI_FONT_MEDIUM);
+        {
+            float sz = (float)state->font_size;
+            if (cui_slider(ui, "font-size", &sz, 50.0f, 200.0f, .step = 1.0f, .show_value = true, .format = "%.0f%%")) {
+                state->font_size = (int)sz;
+                if (state->font_size < 50) state->font_size = 50;
+                if (state->font_size > 200) state->font_size = 200;
+                if (state->db) {
+                    char buf[16];
+                    snprintf(buf, sizeof buf, "%d", state->font_size);
+                    mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_SIZE, buf);
+                }
+                mkt_ui_apply_fonts(ui, state);
+            }
+        }
 
 
         cui_gap(ui, 6);
@@ -7202,4 +7228,7 @@ void mkt_ui_apply_fonts(cui_ctx *ui, const mkt_shell_state *state) {
             cui_font_add_fallback(ui, CUI_FONT_DISPLAY, sys_ar);
         }
     }
+    /* Apply UI font size scale. */
+    cui_theme *theme = cui_theme_get(ui);
+    if (theme) theme->font_scale = (state && state->font_size > 0) ? (state->font_size / 100.0f) : 1.0f;
 }
