@@ -114,6 +114,7 @@ add_executable(maktabati
     src/app/config.c
     src/app/log.c
     src/platform/data_dir.c
+    src/platform/http_download.c
     src/platform/shell_ops.c
     src/core/errors.c
     src/library/book_ops.c
@@ -141,13 +142,14 @@ add_executable(maktabati
 
     src/ui/book_card.c
     src/ui/cover_cache.c
+    src/ui/font_catalog.c
     src/ui/shell.c
     src/ui/reader_palette.c
     src/ui/strings.c)
 target_include_directories(maktabati PRIVATE src ${MKT_THIRD_PARTY_INCLUDE})
 target_link_libraries(maktabati PRIVATE cui::cui sqlite3 ${MKT_METADATA_LIBS})
 if(WIN32)
-    target_link_libraries(maktabati PRIVATE shell32)
+    target_link_libraries(maktabati PRIVATE shell32 winhttp)
 endif()
 if(MSVC)
     target_compile_options(maktabati PRIVATE /W4 /utf-8)

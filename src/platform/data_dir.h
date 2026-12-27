@@ -26,4 +26,9 @@ bool mkt_system_font_path(const char *filename, char *out, size_t cap);
  * case-sensitive systems. Returns false if out is too small. */
 bool mkt_path_key(const char *rel_path, char *out, size_t cap);
 
+/* Full path of a cached font file:
+ * <app data>/fonts/<family>/<filename>. Returns false on failure. */
+bool mkt_font_cache_path(const char *family, const char *filename,
+                         char *out, size_t cap);
+
 #endif /* MKT_PLATFORM_DATA_DIR_H */

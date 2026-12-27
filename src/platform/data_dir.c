@@ -122,3 +122,15 @@ bool mkt_path_key(const char *rel_path, char *out, size_t cap) {
     return true;
 #endif
 }
+
+bool mkt_font_cache_path(const char *family, const char *filename,
+                         char *out, size_t cap) {
+    if (!family || !family[0] || !filename || !filename[0] || !out || cap == 0) return false;
+    char base[1024];
+    if (!mkt_data_dir(base, sizeof base)) return false;
+    char fonts[1200];
+    if (!mkt_path_join(base, "fonts", fonts, sizeof fonts)) return false;
+    char fam[1200];
+    if (!mkt_path_join(fonts, family, fam, sizeof fam)) return false;
+    return mkt_path_join(fam, filename, out, cap);
+}

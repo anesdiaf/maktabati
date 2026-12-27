@@ -708,6 +708,38 @@ Acceptance criteria:
 
 **Stop for user review and approval.**
 
+### [ ] T38 — UI font selection (English and Arabic, download on demand)
+
+**Goal:** Let the user pick a UI font separately for English and Arabic from a
+curated list of Google Fonts. Fonts are downloaded only when chosen and cached
+in app data. Falls back to system fonts on failure or offline. Documented in
+`FONTS.md`.
+
+Tasks:
+- Add a small platform HTTP download helper (requires user approval for the new
+  network dependency).
+- Add settings keys `font_en` and `font_ar` and persist the selection.
+- Add two selectors in `Settings → Appearance`: Font (English), Font (Arabic).
+- Download the chosen family on selection, cache it under
+  `<app data>/fonts/<family>/`, and mark it selected only after success.
+- Load the cached file with `cui_font_load_file` and apply it with
+  `cui_font_set_role` for `CUI_FONT_BODY`, `CUI_FONT_MEDIUM`, and
+  `CUI_FONT_DISPLAY`; keep the other language's font as a fallback.
+- Apply the chosen fonts at startup and immediately on change.
+- Fall back to the existing system-font logic (`mkt_ui_init_fonts`) and log a
+  warning when the cached file is missing, the download fails, or offline.
+- Show download progress and a retryable error in the UI.
+- Document the source and OFL 1.1 license in `third_party/NOTICE.md`.
+
+Acceptance criteria:
+- User can select an English font and an Arabic font independently.
+- Selections persist across restarts.
+- A chosen font downloads and renders after a successful download.
+- App keeps working (system font fallback) when offline or on download failure.
+- No regression in Arabic brand rendering.
+
+**Stop for user review and approval.**
+
 ## Future ideas — Not approved for implementation
 
 Do not implement these unless the user asks for them and approves a task:
