@@ -5198,6 +5198,7 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
                 state->ui_language = lang_choice;
                 if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_UI_LANGUAGE,
                                                 lang_choice ? "ar" : "en");
+                mkt_ui_apply_fonts(ui, state);
             }
         }
 
@@ -7128,54 +7129,77 @@ void mkt_shell_render(cui_ctx *ui, mkt_shell_state *state, const mkt_config *cfg
 
 void mkt_ui_apply_fonts(cui_ctx *ui, const mkt_shell_state *state) {
     if (!ui) return;
-    /* Arabic downloaded font as fallback (preferred over system). */
-    if (state && state->font_ar[0]) {
-        const mkt_font_entry *e = mkt_font_catalog_find(state->font_ar);
-        if (e) {
-            char path[2048];
-            if (mkt_font_cache_path(e->family, e->filename, path, sizeof path)) {
-                FILE *f = fopen(path, "rb");
-                if (f) {
-                    fclose(f);
-                    cui_font ar = cui_font_load_file(ui, path);
-                    if (ar >= 0) {
-                        cui_font_add_fallback(ui, CUI_FONT_BODY, ar);
-                        cui_font_add_fallback(ui, CUI_FONT_MEDIUM, ar);
-                        cui_font_add_fallback(ui, CUI_FONT_DISPLAY, ar);
-                    }
-                }
-            }
-        }
-    }
-    /* System Arabic fallback (last resort). */
-    static const char *const candidates[] = { "segoeui.ttf", "arial.ttf", "tahoma.ttf" };
-    for (size_t i = 0; i < sizeof candidates / sizeof candidates[0]; i++) {
-        char path[1200];
-        if (!mkt_system_font_path(candidates[i], path, sizeof path)) continue;
-        cui_font arabic = cui_font_load_file(ui, path);
-        if (arabic < 0) continue;
-        cui_font_add_fallback(ui, CUI_FONT_BODY, arabic);
-        cui_font_add_fallback(ui, CUI_FONT_MEDIUM, arabic);
-        cui_font_add_fallback(ui, CUI_FONT_DISPLAY, arabic);
-        break;
-    }
-    /* English downloaded font as primary. */
+    int arabic_locale = (state && state->ui_language == 1);
+
+    /* Load downloaded fonts if selected and cached. */
+    cui_font en_font = -1;
     if (state && state->font_en[0]) {
         const mkt_font_entry *e = mkt_font_catalog_find(state->font_en);
         if (e) {
             char path[2048];
             if (mkt_font_cache_path(e->family, e->filename, path, sizeof path)) {
                 FILE *f = fopen(path, "rb");
-                if (f) {
-                    fclose(f);
-                    cui_font en = cui_font_load_file(ui, path);
-                    if (en >= 0) {
-                        cui_font_set_role(ui, CUI_FONT_BODY, en);
-                        cui_font_set_role(ui, CUI_FONT_MEDIUM, en);
-                        cui_font_set_role(ui, CUI_FONT_DISPLAY, en);
-                    }
-                }
+                if (f) { fclose(f); en_font = cui_font_load_file(ui, path); }
             }
+        }
+    }
+    cui_font ar_font = -1;
+    if (state && state->font_ar[0]) {
+        const mkt_font_entry *e = mkt_font_catalog_find(state->font_ar);
+        if (e) {
+            char path[2048];
+            if (mkt_font_cache_path(e->family, e->filename, path, sizeof path)) {
+                FILE *f = fopen(path, "rb");
+                if (f) { fclose(f); ar_font = cui_font_load_file(ui, path); }
+            }
+        }
+    }
+    /* System Arabic fallback (last resort). */
+    cui_font sys_ar = -1;
+    static const char *const candidates[] = { "segoeui.ttf", "arial.ttf", "tahoma.ttf" };
+    for (size_t i = 0; i < sizeof candidates / sizeof candidates[0]; i++) {
+        char path[1200];
+        if (!mkt_system_font_path(candidates[i], path, sizeof path)) continue;
+        sys_ar = cui_font_load_file(ui, path);
+        if (sys_ar >= 0) break;
+    }
+
+    if (arabic_locale) {
+        /* Arabic primary. */
+        cui_font primary = (ar_font >= 0) ? ar_font : sys_ar;
+        if (primary >= 0) {
+            cui_font_set_role(ui, CUI_FONT_BODY, primary);
+            cui_font_set_role(ui, CUI_FONT_MEDIUM, primary);
+            cui_font_set_role(ui, CUI_FONT_DISPLAY, primary);
+        }
+        /* Fallbacks for Latin glyphs. */
+        if (en_font >= 0) {
+            cui_font_add_fallback(ui, CUI_FONT_BODY, en_font);
+            cui_font_add_fallback(ui, CUI_FONT_MEDIUM, en_font);
+            cui_font_add_fallback(ui, CUI_FONT_DISPLAY, en_font);
+        }
+        if (sys_ar >= 0 && sys_ar != primary) {
+            cui_font_add_fallback(ui, CUI_FONT_BODY, sys_ar);
+            cui_font_add_fallback(ui, CUI_FONT_MEDIUM, sys_ar);
+            cui_font_add_fallback(ui, CUI_FONT_DISPLAY, sys_ar);
+        }
+    } else {
+        /* English primary. */
+        if (en_font >= 0) {
+            cui_font_set_role(ui, CUI_FONT_BODY, en_font);
+            cui_font_set_role(ui, CUI_FONT_MEDIUM, en_font);
+            cui_font_set_role(ui, CUI_FONT_DISPLAY, en_font);
+        }
+        /* Fallbacks for Arabic glyphs. */
+        if (ar_font >= 0) {
+            cui_font_add_fallback(ui, CUI_FONT_BODY, ar_font);
+            cui_font_add_fallback(ui, CUI_FONT_MEDIUM, ar_font);
+            cui_font_add_fallback(ui, CUI_FONT_DISPLAY, ar_font);
+        }
+        if (sys_ar >= 0) {
+            cui_font_add_fallback(ui, CUI_FONT_BODY, sys_ar);
+            cui_font_add_fallback(ui, CUI_FONT_MEDIUM, sys_ar);
+            cui_font_add_fallback(ui, CUI_FONT_DISPLAY, sys_ar);
         }
     }
 }
