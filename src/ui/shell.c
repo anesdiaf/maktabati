@@ -3196,6 +3196,58 @@ static void library_search_bar(cui_ctx *ui, mkt_shell_state *state) {
  * the books of the open category and its sub-categories by title, filename,
  * author, publisher, year, or format. Its buffer is independent of the
  * Library search and resets when another category page opens or it closes. */
+static void render_book_grid(cui_ctx *ui, mkt_shell_state *state, const mkt_book_list *books, const size_t *order) {
+    if (!state->has_root || !state->root_valid || !state->db) return;
+    if (!books || books->count == 0) return;
+    int cols = 4;
+    int n = (int)books->count;
+    cui_scroll(ui, .id = "category-grid-scroll", .height = CUI_PX(browser_height(ui)), .gap = 8) {
+        for (int i = 0; i < n; i += cols) {
+            cui_row(ui, .gap = 8) {
+                for (int c = 0; c < cols && i + c < n; c++) {
+                    const mkt_book_list_item *book = ordered_book_in(books, order, (size_t)(i + c), NULL);
+                    if (!book) continue;
+                    mkt_book_card_data card;
+                    memset(&card, 0, sizeof card);
+                    card.title = book_title_text(book);
+                    card.author = book->author;
+                    card.format = format_label(format_index(book->format));
+                    card.missing = book->missing;
+                    card.selected = book->id == state->focused_book_id;
+                    card.cover = mkt_cover_cache_get(ui, &state->cover_cache, book->id, book->cover_path);
+                    if (state->db) {
+                        int reading_status = MKT_READING_STATUS_UNSET;
+                        if (mkt_repo_reading_status_get(state->db, book->id, &reading_status) == MKT_OK &&
+                            reading_status != MKT_READING_STATUS_UNSET &&
+                            reading_status != MKT_READING_STATUS_ANY) {
+                            card.status = reading_status_filter_label(reading_status);
+                        }
+                    }
+                    cui_push_id_int(ui, (int)book->id);
+                    bool clicked = mkt_book_card(ui, &card);
+                    if (cui_focus_visible(ui, cui_last_id(ui))) {
+                        state->focused_book_id = book->id;
+                    }
+                    if (clicked) {
+                        double now = cui_time(ui);
+                        if (state->last_clicked_book_id == book->id &&
+                            (now - state->last_click_time) <= 0.4) {
+                            open_book_from_view(state, book->id);
+                            state->last_clicked_book_id = 0;
+                        } else {
+                            state->focused_book_id = book->id;
+                            state->last_clicked_book_id = book->id;
+                            state->last_click_time = now;
+                        }
+                    }
+                    book_context_menu(ui, state, book->id);
+                    cui_pop_id(ui);
+                }
+            }
+        }
+    }
+}
+
 static void category_search_bar(cui_ctx *ui, mkt_shell_state *state) {
     double now = cui_time(ui);
     if (state->category_search_field_submit || state->category_search_field_dirty) {
@@ -3507,6 +3559,13 @@ static void category_page(cui_ctx *ui, mkt_shell_state *state) {
             state->category_group_by = g;
         }
     }
+    {
+        static const char *view_labels[] = { "List", "Grid" };
+        int v = state->category_books_grid ? 1 : 0;
+        if (cui_segmented(ui, "category-view", view_labels, 2, &v)) {
+            state->category_books_grid = (v == 1);
+        }
+    }
     bool searching = text_has_tokens(state->category_search_text);
     char count[96];
     if (searching) {
@@ -3574,14 +3633,22 @@ static void category_page(cui_ctx *ui, mkt_shell_state *state) {
                 order = malloc(tmp.count * sizeof *order);
                 if (order) for (size_t i = 0; i < tmp.count; i++) order[i] = i;
             }
-            int group_h = (int)((float)tmp.count * MKT_BOOK_ROW_COMPACT_HEIGHT);
-            if (group_h > (int)browser_height(ui)) group_h = (int)browser_height(ui);
-            library_book_list(ui, state, &tmp, order, false, group_h);
+            if (state->category_books_grid) {
+                render_book_grid(ui, state, &tmp, order);
+            } else {
+                int group_h = (int)((float)tmp.count * MKT_BOOK_ROW_COMPACT_HEIGHT);
+                if (group_h > (int)browser_height(ui)) group_h = (int)browser_height(ui);
+                library_book_list(ui, state, &tmp, order, false, group_h);
+            }
             free(order);
             mkt_book_list_free(&tmp);
         }
     } else {
-        library_book_list(ui, state, &state->category_books, state->category_book_order, false, 0);
+        if (state->category_books_grid) {
+            render_book_grid(ui, state, &state->category_books, state->category_book_order);
+        } else {
+            library_book_list(ui, state, &state->category_books, state->category_book_order, false, 0);
+        }
     }
 }
 

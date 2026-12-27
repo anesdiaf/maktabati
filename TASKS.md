@@ -742,7 +742,7 @@ Acceptance criteria:
 
 ## Phase 8 — Grouping books in category pages
 
-### [ ] T39 — Group books by sub-category in category page
+### [x] T39 — Group books by sub-category in category page
 
 **Goal:** Let the user group the books shown in a category page by their direct sub-category.
 
