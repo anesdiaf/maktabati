@@ -4802,7 +4802,18 @@ static void render_category_node(cui_ctx *ui, mkt_shell_state *state, size_t ind
     }
     state->built_categories++;
     if (cui_tree_clicked(ui)) {
-        state->selected_id = cat->id;
+        double now = cui_time(ui);
+        if (state->last_category_click_id == cat->id &&
+            (now - state->last_category_click_time) < 0.4) {
+            state->selected_id = cat->id;
+            action->kind = MKT_CATEGORY_ACTION_OPEN;
+            action->id = cat->id;
+            state->last_category_click_id = 0;
+        } else {
+            state->selected_id = cat->id;
+            state->last_category_click_id = cat->id;
+            state->last_category_click_time = now;
+        }
     }
     if (is_open && has_children) {
         for (size_t i = 0; i < state->cats.count; i++) {
@@ -5081,7 +5092,18 @@ static void categories_list(cui_ctx *ui, mkt_shell_state *state) {
         }
         state->built_categories++;
         if (cui_tree_clicked(ui)) {
-            state->selected_id = 0;
+            double now = cui_time(ui);
+            if (state->last_category_click_id == 0 &&
+                (now - state->last_category_click_time) < 0.4) {
+                state->selected_id = 0;
+                action.kind = MKT_CATEGORY_ACTION_OPEN;
+                action.id = 0;
+                state->last_category_click_id = -1;
+            } else {
+                state->selected_id = 0;
+                state->last_category_click_id = 0;
+                state->last_category_click_time = now;
+            }
         }
         if (state->cats.count == 0) {
             cui_secondary(ui, mkt_tr(MKT_S_CATEGORIES_EMPTY));
