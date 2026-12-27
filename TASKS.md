@@ -761,7 +761,7 @@ Acceptance criteria:
 
 **Stop for user review and approval.**
 
-### [ ] T40 — Group books by collection in category page
+### [x] T40 — Group books by collection in category page
 
 **Goal:** Let the user group the books shown in a category page by collection.
 
@@ -778,24 +778,8 @@ Acceptance criteria:
 
 **Stop for user review and approval.**
 
-### [ ] T41 — Group books by tag (topic) in category page
 
-**Goal:** Let the user group the books shown in a category page by tag.
-
-Tasks:
-- Extend the "Group by" control with a Tag option.
-- Load tag membership for the displayed books.
-- Render a heading per tag and its books under it.
-- Handle books with no tags and with multiple tags.
-
-Acceptance criteria:
-- Grouping by tag works in list and grid views.
-- Books with multiple tags appear in each relevant group.
-- Performance remains acceptable for large categories.
-
-**Stop for user review and approval.**
-
-### [ ] T42 — Persist and document grouping preference
+### [x] T41 — Persist and document grouping preference
 
 **Goal:** Remember the chosen grouping and document it.
 

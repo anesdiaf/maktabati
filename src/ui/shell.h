@@ -207,7 +207,7 @@ typedef struct mkt_shell_state {
     size_t stats_root_count;
     mkt_categories_view categories_view; /* persisted as "categories_view" */
     bool category_books_grid; /* category page books shown as grid */
-    int category_group_by; /* 0 none, 1 sub-category */
+    int category_group_by; /* 0 none, 1 sub-category, 2 collection */
     mkt_library_sort library_sort;
     bool library_sort_ascending;
     mkt_library_sort sort_before_search;
@@ -395,6 +395,10 @@ void mkt_ui_apply_fonts(cui_ctx *ui, const mkt_shell_state *state);
  * returns false when the preference could not be saved (state->message holds
  * the translated error). */
 bool mkt_shell_set_categories_view(mkt_shell_state *state, mkt_categories_view view);
+
+/* Change the category page "Group by" choice and persist it. Values: 0 none,
+ * 1 sub-category, 2 collection. */
+bool mkt_shell_set_category_group_by(mkt_shell_state *state, int group_by);
 
 /* Change the in-memory sort field and direction and rebuild the book order.
  * Returns false for an unknown field. */

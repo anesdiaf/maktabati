@@ -33,6 +33,7 @@ extern void cui_font_clear_fallbacks(cui_ctx *ui, cui_font font);
 #define MKT_SIDEBAR_WIDTH 240.0f
 #define MKT_NARROW_WIDTH 760.0f
 #define MKT_SETTINGS_KEY_CATEGORIES_VIEW "categories_view"
+#define MKT_SETTINGS_KEY_CATEGORY_GROUP_BY "category_group_by"
 #define MKT_SETTINGS_KEY_THEME "theme"
 #define MKT_SETTINGS_KEY_ACCENT "accent"
 #define MKT_SETTINGS_KEY_FOLLOW_SYSTEM "follow_system"
@@ -886,6 +887,18 @@ void mkt_shell_state_init(mkt_shell_state *state, mkt_db *db, const char *db_pat
             state->categories_view = parse_categories_view(value);
         }
         found = false;
+        if (mkt_settings_get(db, MKT_SETTINGS_KEY_CATEGORY_GROUP_BY, value, sizeof value, &found) ==
+                MKT_OK && found) {
+            int parsed = atoi(value);
+            if (parsed >= 0 && parsed <= 2) state->category_group_by = parsed;
+        } else {
+            found = false;
+            if (mkt_settings_get(db, "group_by", value, sizeof value, &found) == MKT_OK && found) {
+                int parsed = atoi(value);
+                if (parsed >= 0 && parsed <= 2) state->category_group_by = parsed;
+            }
+        }
+        found = false;
         if (mkt_settings_get(db, MKT_SETTINGS_KEY_THEME, value, sizeof value, &found) ==
                 MKT_OK && found) {
             state->theme_mode = (strcmp(value, "dark") == 0) ? 1 : 0;
@@ -991,6 +1004,20 @@ bool mkt_shell_set_categories_view(mkt_shell_state *state, mkt_categories_view v
     if (mkt_settings_set(state->db, MKT_SETTINGS_KEY_CATEGORIES_VIEW,
                          categories_view_setting(view)) != MKT_OK) {
         MKT_LOG_WARN("Could not save the categories view preference");
+        set_message(state, true, mkt_tr(MKT_S_LIBRARY_VIEW_SAVE_FAILED));
+        return false;
+    }
+    return true;
+}
+
+bool mkt_shell_set_category_group_by(mkt_shell_state *state, int group_by) {
+    if (!state || group_by < 0 || group_by > 2) return false;
+    state->category_group_by = group_by;
+    if (!state->db) return true;
+    char value[16];
+    snprintf(value, sizeof value, "%d", group_by);
+    if (mkt_settings_set(state->db, MKT_SETTINGS_KEY_CATEGORY_GROUP_BY, value) != MKT_OK) {
+        MKT_LOG_WARN("Could not save the category grouping preference");
         set_message(state, true, mkt_tr(MKT_S_LIBRARY_VIEW_SAVE_FAILED));
         return false;
     }
@@ -3557,18 +3584,20 @@ static void category_page(cui_ctx *ui, mkt_shell_state *state) {
         }
     }
     category_search_bar(ui, state);
-    {
-        static const char *group_labels[] = { "None", "By category" };
-        int g = state->category_group_by;
-        if (cui_segmented(ui, "category-group-by", group_labels, 2, &g)) {
-            state->category_group_by = g;
+    cui_row(ui, .width = CUI_FILL, .justify = CUI_JUSTIFY_BETWEEN) {
+        {
+            static const char *group_labels[] = { "None", "By category", "By collection" };
+            int g = state->category_group_by;
+            if (cui_segmented(ui, "category-group-by", group_labels, 3, &g)) {
+                (void)mkt_shell_set_category_group_by(state, g);
+            }
         }
-    }
-    {
-        static const char *view_labels[] = { "List", "Grid" };
-        int v = state->category_books_grid ? 1 : 0;
-        if (cui_segmented(ui, "category-view", view_labels, 2, &v)) {
-            state->category_books_grid = (v == 1);
+        {
+            static const char *view_labels[] = { "List", "Grid" };
+            int v = state->category_books_grid ? 1 : 0;
+            if (cui_segmented(ui, "category-view", view_labels, 2, &v)) {
+                state->category_books_grid = (v == 1);
+            }
         }
     }
     bool searching = text_has_tokens(state->category_search_text);
@@ -3648,6 +3677,91 @@ static void category_page(cui_ctx *ui, mkt_shell_state *state) {
             free(order);
             mkt_book_list_free(&tmp);
         }
+    } else if (state->category_group_by == 2) {
+        if (state->db) {
+            mkt_collection_list_free(&state->collections);
+            (void)mkt_repo_collections_list(state->db, &state->collections);
+        }
+        bool *has_collection = calloc(state->category_books.count, sizeof *has_collection);
+        for (size_t c = 0; c < state->collections.count; c++) {
+            mkt_collection *coll = &state->collections.items[c];
+            long long *ids = NULL;
+            size_t id_count = 0;
+            if (mkt_repo_collections_book_ids(state->db, coll->id, &ids, &id_count) != MKT_OK) {
+                free(ids);
+                continue;
+            }
+            mkt_book_list tmp;
+            memset(&tmp, 0, sizeof tmp);
+            for (size_t i = 0; i < state->category_books.count; i++) {
+                const mkt_book_list_item *book = ordered_book_in(&state->category_books,
+                                                                state->category_book_order, i, NULL);
+                if (!book) continue;
+                bool assigned = false;
+                for (size_t k = 0; k < id_count; k++) {
+                    if (ids[k] == book->id) { assigned = true; break; }
+                }
+                if (!assigned) continue;
+                if (has_collection) has_collection[i] = true;
+                if (tmp.count == tmp.cap) {
+                    size_t cap = tmp.cap ? tmp.cap * 2 : 16;
+                    mkt_book_list_item *next = realloc(tmp.items, cap * sizeof *next);
+                    if (!next) break;
+                    tmp.items = next;
+                    tmp.cap = cap;
+                }
+                tmp.items[tmp.count++] = *book;
+            }
+            free(ids);
+            if (tmp.count == 0) {
+                mkt_book_list_free(&tmp);
+                continue;
+            }
+            cui_text(ui, coll->name, .font = CUI_FONT_MEDIUM, .size = 14.0f);
+            size_t *order = malloc(tmp.count * sizeof *order);
+            if (order) for (size_t i = 0; i < tmp.count; i++) order[i] = i;
+            if (state->category_books_grid) {
+                render_book_grid(ui, state, &tmp, order);
+            } else {
+                int group_h = (int)((float)tmp.count * MKT_BOOK_ROW_COMPACT_HEIGHT);
+                if (group_h > (int)browser_height(ui)) group_h = (int)browser_height(ui);
+                library_book_list(ui, state, &tmp, order, false, group_h);
+            }
+            free(order);
+            mkt_book_list_free(&tmp);
+        }
+        mkt_book_list tmp;
+        memset(&tmp, 0, sizeof tmp);
+        for (size_t i = 0; i < state->category_books.count; i++) {
+            const mkt_book_list_item *book = ordered_book_in(&state->category_books,
+                                                            state->category_book_order, i, NULL);
+            if (!book) continue;
+            if (has_collection && has_collection[i]) continue;
+            if (tmp.count == tmp.cap) {
+                size_t cap = tmp.cap ? tmp.cap * 2 : 16;
+                mkt_book_list_item *next = realloc(tmp.items, cap * sizeof *next);
+                if (!next) break;
+                tmp.items = next;
+                tmp.cap = cap;
+            }
+            tmp.items[tmp.count++] = *book;
+        }
+        free(has_collection);
+        if (tmp.count > 0) {
+            cui_text(ui, "No collection", .font = CUI_FONT_MEDIUM, .size = 14.0f);
+            size_t *order = malloc(tmp.count * sizeof *order);
+            if (order) for (size_t i = 0; i < tmp.count; i++) order[i] = i;
+            if (state->category_books_grid) {
+                render_book_grid(ui, state, &tmp, order);
+            } else {
+                int group_h = (int)((float)tmp.count * MKT_BOOK_ROW_COMPACT_HEIGHT);
+                if (group_h > (int)browser_height(ui)) group_h = (int)browser_height(ui);
+                library_book_list(ui, state, &tmp, order, false, group_h);
+            }
+            free(order);
+        }
+        mkt_book_list_free(&tmp);
+
     } else {
         if (state->category_books_grid) {
             render_book_grid(ui, state, &state->category_books, state->category_book_order);

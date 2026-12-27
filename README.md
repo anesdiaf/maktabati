@@ -19,6 +19,14 @@ Steps:
 2. Build: `cmake --build build --target maktabati`
 3. Run: `build/Debug/maktabati.exe` (Windows)
 
+## Category page grouping
+The category page offers a "Group by" control with these options:
+- None: flat list or grid.
+- Sub-category: group books by their direct sub-category.
+- Collection: group books by collection; a book in several collections appears in each.
+
+The selected grouping is saved in the settings table and restored on startup.
+
 ## Documentation
 - [TASKS.md](TASKS.md) — task list and status.
 - [docs/architecture.md](docs/architecture.md) — architecture notes.
