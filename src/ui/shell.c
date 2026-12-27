@@ -7441,8 +7441,10 @@ void mkt_ui_apply_fonts(cui_ctx *ui, const mkt_shell_state *state) {
             if (mkt_font_cache_path(e->family, e->filename, path, sizeof path)) {
                 FILE *f = fopen(path, "rb");
                 if (f) { fclose(f); en_font = cui_font_load_file(ui, path); }
-            }
-        }
+                else { MKT_LOG_WARN("Cached English font missing: %s", path); }
+                if (en_font < 0 && f) { MKT_LOG_WARN("Failed to load English font: %s", path); }
+            } else { MKT_LOG_WARN("Could not resolve English font cache path"); }
+        } else { MKT_LOG_WARN("Unknown English font selection: %s", state->font_en); }
     }
     cui_font ar_font = -1;
     if (state && state->font_ar[0]) {
@@ -7452,8 +7454,10 @@ void mkt_ui_apply_fonts(cui_ctx *ui, const mkt_shell_state *state) {
             if (mkt_font_cache_path(e->family, e->filename, path, sizeof path)) {
                 FILE *f = fopen(path, "rb");
                 if (f) { fclose(f); ar_font = cui_font_load_file(ui, path); }
-            }
-        }
+                else { MKT_LOG_WARN("Cached Arabic font missing: %s", path); }
+                if (ar_font < 0 && f) { MKT_LOG_WARN("Failed to load Arabic font: %s", path); }
+            } else { MKT_LOG_WARN("Could not resolve Arabic font cache path"); }
+        } else { MKT_LOG_WARN("Unknown Arabic font selection: %s", state->font_ar); }
     }
     /* System Arabic fallback (last resort). */
     cui_font sys_ar = -1;

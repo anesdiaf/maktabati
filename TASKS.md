@@ -708,7 +708,7 @@ Acceptance criteria:
 
 **Stop for user review and approval.**
 
-### [~] T38 — UI font selection (English and Arabic, download on demand)
+### [x] T38 — UI font selection (English and Arabic, download on demand)
 
 **Goal:** Let the user pick a UI font separately for English and Arabic from a
 curated list of Google Fonts. Fonts are downloaded only when chosen and cached
