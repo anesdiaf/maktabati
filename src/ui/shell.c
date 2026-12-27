@@ -5707,7 +5707,15 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
 
 static void about_page(cui_ctx *ui, mkt_shell_state *state) {
     (void)state;
+    static cui_texture logo_tex = 0;
+    static int logo_loaded = 0;
+    if (!logo_loaded) {
+        int w = 0, h = 0;
+        logo_tex = cui_image_load(ui, "assets/logo.png", &w, &h);
+        logo_loaded = 1;
+    }
     cui_card(ui, .gap = 10, .width = CUI_FILL) {
+        if (logo_tex) cui_image(ui, logo_tex, .width = CUI_PX(64), .height = CUI_PX(64));
         cui_text(ui, "مكتبتي", .font = CUI_FONT_DISPLAY, .size = 24);
         cui_secondary(ui, "Maktabati");
         cui_gap(ui, 6);
