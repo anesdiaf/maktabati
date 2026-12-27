@@ -3199,9 +3199,9 @@ static void library_search_bar(cui_ctx *ui, mkt_shell_state *state) {
 static void render_book_grid(cui_ctx *ui, mkt_shell_state *state, const mkt_book_list *books, const size_t *order) {
     if (!state->has_root || !state->root_valid || !state->db) return;
     if (!books || books->count == 0) return;
-    float avail = cui_viewport_size(ui).x - 24.0f;
+    float avail = cui_viewport_size(ui).x - 240.0f - 48.0f;
     if (avail < 180.0f) avail = 180.0f;
-    int cols = (int)((avail + 8.0f) / (200.0f));
+    int cols = (int)((avail + 8.0f) / (188.0f));
     if (cols < 1) cols = 1;
     int n = (int)books->count;
     cui_scroll(ui, .id = "category-grid-scroll", .width = CUI_PX(avail), .height = CUI_PX(browser_height(ui)), .gap = 8) {
