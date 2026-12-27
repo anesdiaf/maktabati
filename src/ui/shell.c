@@ -3224,23 +3224,25 @@ static void render_book_grid(cui_ctx *ui, mkt_shell_state *state, const mkt_book
                         }
                     }
                     cui_push_id_int(ui, (int)book->id);
-                    bool clicked = mkt_book_card(ui, &card);
-                    if (cui_focus_visible(ui, cui_last_id(ui))) {
-                        state->focused_book_id = book->id;
-                    }
-                    if (clicked) {
-                        double now = cui_time(ui);
-                        if (state->last_clicked_book_id == book->id &&
-                            (now - state->last_click_time) <= 0.4) {
-                            open_book_from_view(state, book->id);
-                            state->last_clicked_book_id = 0;
-                        } else {
+                    cui_box(ui, .width = CUI_PX(180)) {
+                        bool clicked = mkt_book_card(ui, &card);
+                        if (cui_focus_visible(ui, cui_last_id(ui))) {
                             state->focused_book_id = book->id;
-                            state->last_clicked_book_id = book->id;
-                            state->last_click_time = now;
                         }
+                        if (clicked) {
+                            double now = cui_time(ui);
+                            if (state->last_clicked_book_id == book->id &&
+                                (now - state->last_click_time) <= 0.4) {
+                                open_book_from_view(state, book->id);
+                                state->last_clicked_book_id = 0;
+                            } else {
+                                state->focused_book_id = book->id;
+                                state->last_clicked_book_id = book->id;
+                                state->last_click_time = now;
+                            }
+                        }
+                        book_context_menu(ui, state, book->id);
                     }
-                    book_context_menu(ui, state, book->id);
                     cui_pop_id(ui);
                 }
             }
