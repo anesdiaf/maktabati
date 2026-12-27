@@ -713,7 +713,7 @@ Acceptance criteria:
 **Goal:** Let the user pick a UI font separately for English and Arabic from a
 curated list of Google Fonts. Fonts are downloaded only when chosen and cached
 in app data. Falls back to system fonts on failure or offline. Documented in
-`FONTS.md`.
+`docs/FONTS.md`.
 
 Tasks:
 - Add a small platform HTTP download helper (requires user approval for the new

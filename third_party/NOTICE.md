@@ -48,7 +48,7 @@
 
 - Source: https://fonts.google.com
 - License: SIL Open Font License 1.1 (OFL) for the offered families.
-- Families are listed in `FONTS.md`. Fonts are not bundled; they are downloaded
+- Families are listed in `docs/FONTS.md`. Fonts are not bundled; they are downloaded
   only when the user selects them and cached under `<app data>/fonts/`.
 - Google and Google Sans are trademarks of Google LLC; the upstream trademark
   notice applies.

@@ -31,6 +31,7 @@ The selected grouping is saved in the settings table and restored on startup.
 - [TASKS.md](TASKS.md) — task list and status.
 - [docs/architecture.md](docs/architecture.md) — architecture notes.
 - [docs/LOCALIZATION.md](docs/LOCALIZATION.md) — localization notes.
+- [docs/FONTS.md](docs/FONTS.md) — UI font selection notes.
 
 ## Data location
 The database, covers, and settings are stored in the OS app-data directory. The user's original documents are never modified unless explicitly requested.
