@@ -1909,15 +1909,16 @@ static void open_book_from_view(mkt_shell_state *state, long long book_id) {
 /* Compact list: virtualized rows of fixed height. The Library always uses
  * this fixed simple list for its results. */
 static void library_book_list(cui_ctx *ui, mkt_shell_state *state, const mkt_book_list *books,
-                              const size_t *order, bool detailed) {
+                              const size_t *order, bool detailed, int height_px) {
     if (!state->has_root || !state->root_valid || !state->db) return;
     size_t n = books->count;
     if (n == 0) return;
     float row_h = detailed ? MKT_BOOK_ROW_DETAILED_HEIGHT : MKT_BOOK_ROW_COMPACT_HEIGHT;
     int count = n > (size_t)0x7fffffff ? 0x7fffffff : (int)n;
     int first = 0, last = 0;
+    int list_h = (height_px > 0) ? height_px : browser_height(ui);
     cui_virtual_list(ui, detailed ? "library-detailed-rows" : "library-compact-rows",
-                     count, row_h, CUI_PX(browser_height(ui)), &first, &last) {
+                     count, row_h, CUI_PX(list_h), &first, &last) {
         for (int i = first; i < last; i++) {
             const mkt_book_list_item *book = ordered_book_in(books, order, (size_t)i, NULL);
             if (!book) continue;
@@ -3573,12 +3574,14 @@ static void category_page(cui_ctx *ui, mkt_shell_state *state) {
                 order = malloc(tmp.count * sizeof *order);
                 if (order) for (size_t i = 0; i < tmp.count; i++) order[i] = i;
             }
-            library_book_list(ui, state, &tmp, order, false);
+            int group_h = (int)((float)tmp.count * MKT_BOOK_ROW_COMPACT_HEIGHT);
+            if (group_h > (int)browser_height(ui)) group_h = (int)browser_height(ui);
+            library_book_list(ui, state, &tmp, order, false, group_h);
             free(order);
             mkt_book_list_free(&tmp);
         }
     } else {
-        library_book_list(ui, state, &state->category_books, state->category_book_order, false);
+        library_book_list(ui, state, &state->category_books, state->category_book_order, false, 0);
     }
 }
 
@@ -3627,7 +3630,7 @@ static void tags_page(cui_ctx *ui, mkt_shell_state *state) {
         if (state->tag_books.count == 0) {
             cui_empty_state(ui, mkt_tr(MKT_S_LIBRARY_EMPTY_TITLE), .icon = CUI_ICON_TAG);
         } else {
-            library_book_list(ui, state, &state->tag_books, state->tag_book_order, false);
+            library_book_list(ui, state, &state->tag_books, state->tag_book_order, false, 0);
         }
         return;
     }
@@ -3982,7 +3985,7 @@ static void collections_page(cui_ctx *ui, mkt_shell_state *state) {
         if (state->collection_books.count == 0) {
             cui_empty_state(ui, mkt_tr(MKT_S_LIBRARY_EMPTY_TITLE), .icon = CUI_ICON_BOOKMARK);
         } else {
-            library_book_list(ui, state, &state->collection_books, state->collection_book_order, false);
+            library_book_list(ui, state, &state->collection_books, state->collection_book_order, false, 0);
         }
         return;
     }
@@ -4121,7 +4124,7 @@ static void reading_lists_page(cui_ctx *ui, mkt_shell_state *state) {
         if (state->reading_list_books.count == 0) {
             cui_empty_state(ui, mkt_tr(MKT_S_LIBRARY_EMPTY_TITLE), .icon = CUI_ICON_LIST);
         } else {
-            library_book_list(ui, state, &state->reading_list_books, state->reading_list_book_order, false);
+            library_book_list(ui, state, &state->reading_list_books, state->reading_list_book_order, false, 0);
         }
         return;
     }
@@ -4287,7 +4290,7 @@ static void library_page(cui_ctx *ui, mkt_shell_state *state) {
     }
 
     state->browser_state = MKT_LIBRARY_BROWSER_BOOKS;
-    library_book_list(ui, state, &state->books, state->book_order, false);
+    library_book_list(ui, state, &state->books, state->book_order, false, 0);
 }
 
 static void format_relative_date(const char *iso, char *out, size_t cap) {
@@ -4536,7 +4539,7 @@ static void authors_page(cui_ctx *ui, mkt_shell_state *state) {
         snprintf(count, sizeof count, mkt_tr(MKT_S_CR_COUNT_FMT), (int)state->browse_books.count);
         cui_secondary(ui, count);
         if (state->browse_books.count == 0) cui_empty_state(ui, mkt_tr(MKT_S_LIBRARY_EMPTY_TITLE), .icon = CUI_ICON_USER);
-        else library_book_list(ui, state, &state->browse_books, state->browse_book_order, false);
+        else library_book_list(ui, state, &state->browse_books, state->browse_book_order, false, 0);
         return;
     }
     cui_input(ui, "authors-search", state->entity_search, sizeof state->entity_search,
@@ -4587,7 +4590,7 @@ static void publishers_page(cui_ctx *ui, mkt_shell_state *state) {
         snprintf(count, sizeof count, mkt_tr(MKT_S_CR_COUNT_FMT), (int)state->browse_books.count);
         cui_secondary(ui, count);
         if (state->browse_books.count == 0) cui_empty_state(ui, mkt_tr(MKT_S_LIBRARY_EMPTY_TITLE), .icon = CUI_ICON_BUILDING_2);
-        else library_book_list(ui, state, &state->browse_books, state->browse_book_order, false);
+        else library_book_list(ui, state, &state->browse_books, state->browse_book_order, false, 0);
         return;
     }
     cui_input(ui, "publishers-search", state->entity_search, sizeof state->entity_search,
@@ -4638,7 +4641,7 @@ static void countries_page(cui_ctx *ui, mkt_shell_state *state) {
         snprintf(count, sizeof count, mkt_tr(MKT_S_CR_COUNT_FMT), (int)state->browse_books.count);
         cui_secondary(ui, count);
         if (state->browse_books.count == 0) cui_empty_state(ui, mkt_tr(MKT_S_LIBRARY_EMPTY_TITLE), .icon = CUI_ICON_GLOBE);
-        else library_book_list(ui, state, &state->browse_books, state->browse_book_order, false);
+        else library_book_list(ui, state, &state->browse_books, state->browse_book_order, false, 0);
         return;
     }
     cui_input(ui, "countries-search", state->entity_search, sizeof state->entity_search,
@@ -4688,7 +4691,7 @@ static void years_page(cui_ctx *ui, mkt_shell_state *state) {
         snprintf(count, sizeof count, mkt_tr(MKT_S_CR_COUNT_FMT), (int)state->browse_books.count);
         cui_secondary(ui, count);
         if (state->browse_books.count == 0) cui_empty_state(ui, mkt_tr(MKT_S_LIBRARY_EMPTY_TITLE), .icon = CUI_ICON_CALENDAR);
-        else library_book_list(ui, state, &state->browse_books, state->browse_book_order, false);
+        else library_book_list(ui, state, &state->browse_books, state->browse_book_order, false, 0);
         return;
     }
     cui_input(ui, "years-search", state->entity_search, sizeof state->entity_search,
