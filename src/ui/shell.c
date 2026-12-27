@@ -5708,15 +5708,23 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
     }
 }
 
+cui_texture mkt_ui_load_logo(cui_ctx *ui) {
+    static cui_texture tex = 0;
+    static int loaded = 0;
+    if (loaded) return tex;
+    loaded = 1;
+    const char *candidates[] = { "assets/logo.png", "../assets/logo.png", "../../assets/logo.png" };
+    for (size_t i = 0; i < sizeof candidates / sizeof candidates[0]; i++) {
+        int w = 0, h = 0;
+        tex = cui_image_load(ui, candidates[i], &w, &h);
+        if (tex) break;
+    }
+    return tex;
+}
+
 static void about_page(cui_ctx *ui, mkt_shell_state *state) {
     (void)state;
-    static cui_texture logo_tex = 0;
-    static int logo_loaded = 0;
-    if (!logo_loaded) {
-        int w = 0, h = 0;
-        logo_tex = cui_image_load(ui, "assets/logo.png", &w, &h);
-        logo_loaded = 1;
-    }
+    cui_texture logo_tex = mkt_ui_load_logo(ui);
     cui_card(ui, .gap = 10, .width = CUI_FILL) {
         if (logo_tex) cui_image(ui, logo_tex, .width = CUI_PX(64), .height = CUI_PX(64));
         cui_text(ui, "مكتبتي", .font = CUI_FONT_DISPLAY, .size = 24);
@@ -7255,13 +7263,7 @@ static void sidebar(cui_ctx *ui, mkt_shell_state *state, bool full_width) {
                .gap = 2,
                .bg = CUI_COLOR_SURFACE_MUTED) {
         cui_box(ui, .pad_x = 8, .pad_y = 8) {
-            static cui_texture sidebar_logo = 0;
-            static int sidebar_logo_loaded = 0;
-            if (!sidebar_logo_loaded) {
-                int w = 0, h = 0;
-                sidebar_logo = cui_image_load(ui, "assets/logo.png", &w, &h);
-                sidebar_logo_loaded = 1;
-            }
+            cui_texture sidebar_logo = mkt_ui_load_logo(ui);
             cui_row(ui, .gap = 8, .align = CUI_ALIGN_CENTER) {
                 if (sidebar_logo) cui_image(ui, sidebar_logo, .width = CUI_PX(28), .height = CUI_PX(28));
                 cui_text(ui, mkt_tr(MKT_S_APP_NAME),

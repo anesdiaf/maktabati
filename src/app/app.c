@@ -27,8 +27,12 @@ static void app_frame(cui_ctx *ui, void *user) {
         fonts_ready = true;
     }
     cui_column(ui, .width = CUI_FILL, .height = CUI_FILL) {
-        cui_title_bar(ui, "title", .icon = CUI_ICON_NOTEBOOK_PEN,
-                      .title = mkt_tr(MKT_S_WINDOW_TITLE));
+        cui_title_bar(ui, "title", .icon = NULL, .title = NULL) {
+            cui_texture title_logo = mkt_ui_load_logo(ui);
+            if (title_logo) cui_image(ui, title_logo, .width = CUI_PX(18), .height = CUI_PX(18));
+            cui_gap(ui, 6);
+            cui_text(ui, mkt_tr(MKT_S_WINDOW_TITLE), .font = CUI_FONT_MEDIUM, .size = 13.0f);
+        }
         mkt_shell_render(ui, &app->shell, &app->config);
     }
 }

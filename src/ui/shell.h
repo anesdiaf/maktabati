@@ -18,6 +18,7 @@
 #include "storage/repo_search.h"
 #include "ui/cover_cache.h"
 #include "ui/reader_palette.h"
+#include <cui/cui.h>
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -371,6 +372,7 @@ void mkt_shell_refresh_library(mkt_shell_state *state);
 
 /* Load a book and open its details dialog. Returns false when the book cannot
  * be loaded. */
+cui_texture mkt_ui_load_logo(cui_ctx *ui);
 bool mkt_shell_open_book_details(mkt_shell_state *state, long long book_id);
 
 /* Fill the metadata editor from the loaded book details and open it.
