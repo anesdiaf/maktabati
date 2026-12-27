@@ -16,6 +16,10 @@
 #include <cui/cui.h>
 #include <time.h>
 #include <cui/cui_app.h>
+/* Access CUI internals to capture the default font handles at startup. */
+#include "../../build/_deps/cui-src/src/cui_internal.h"
+/* Clear fallbacks helper added to vendored CUI. */
+extern void cui_font_clear_fallbacks(cui_ctx *ui, cui_font font);
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -190,6 +194,10 @@ void mkt_shell_state_free(mkt_shell_state *state) {
 }
 
 static void set_message(mkt_shell_state *state, bool is_error, const char *text);
+#ifdef _WIN32
+static void font_dl_progress(void *user, double frac);
+static DWORD WINAPI font_download_worker(LPVOID arg);
+#endif
 
 static int format_index(const char *format) {
     if (!format) return 0;
@@ -836,9 +844,24 @@ void mkt_shell_refresh_library(mkt_shell_state *state) {
     sync_watcher(state);
 }
 
+#ifdef _WIN32
+static CRITICAL_SECTION g_font_dl_lock;
+static int g_font_dl_lock_ready = 0;
+#endif
+
+/* Captured default (Inter) font handles, set on first mkt_ui_apply_fonts call. */
+#define CUI__USER_FONT_BASE 16
+static cui_font g_default_body = -1;
+static cui_font g_default_medium = -1;
+static cui_font g_default_display = -1;
+static int g_default_captured = 0;
+
 void mkt_shell_state_init(mkt_shell_state *state, mkt_db *db, const char *db_path) {
     if (!state) return;
     memset(state, 0, sizeof *state);
+#ifdef _WIN32
+    if (!g_font_dl_lock_ready) { InitializeCriticalSection(&g_font_dl_lock); g_font_dl_lock_ready = 1; }
+#endif
     state->edit_active_field = -1;
     state->categories_view = MKT_CATEGORIES_VIEW_GRID;
     state->theme_mode = 0;
@@ -3476,6 +3499,13 @@ static void category_page(cui_ctx *ui, mkt_shell_state *state) {
         }
     }
     category_search_bar(ui, state);
+    {
+        static const char *group_labels[] = { "None", "By category" };
+        int g = state->category_group_by;
+        if (cui_segmented(ui, "category-group-by", group_labels, 2, &g)) {
+            state->category_group_by = g;
+        }
+    }
     bool searching = text_has_tokens(state->category_search_text);
     char count[96];
     if (searching) {
@@ -3504,7 +3534,52 @@ static void category_page(cui_ctx *ui, mkt_shell_state *state) {
         return;
     }
     state->browser_state = MKT_LIBRARY_BROWSER_BOOKS;
-    library_book_list(ui, state, &state->category_books, state->category_book_order, false);
+    if (state->category_group_by == 1) {
+        /* Group books by their direct category. */
+        long long groups[256];
+        int group_count = 0;
+        for (size_t i = 0; i < state->category_books.count; i++) {
+            const mkt_book_list_item *b = ordered_book_in(&state->category_books,
+                                                          state->category_book_order, i, NULL);
+            if (!b) continue;
+            bool found = false;
+            for (int g = 0; g < group_count; g++) {
+                if (groups[g] == b->category_id) { found = true; break; }
+            }
+            if (!found && group_count < 256) groups[group_count++] = b->category_id;
+        }
+        for (int g = 0; g < group_count; g++) {
+            const mkt_category *cat = find_category(state, groups[g]);
+            const char *name = cat ? cat->name : mkt_tr(MKT_S_CATEGORIES_UNCATEGORIZED);
+            cui_text(ui, name, .font = CUI_FONT_MEDIUM, .size = 14.0f);
+            /* Build a temp list of books in this group. */
+            mkt_book_list tmp;
+            memset(&tmp, 0, sizeof tmp);
+            for (size_t i = 0; i < state->category_books.count; i++) {
+                const mkt_book_list_item *book = ordered_book_in(&state->category_books,
+                                                                state->category_book_order, i, NULL);
+                if (!book || book->category_id != groups[g]) continue;
+                if (tmp.count == tmp.cap) {
+                    size_t cap = tmp.cap ? tmp.cap * 2 : 16;
+                    mkt_book_list_item *next = realloc(tmp.items, cap * sizeof *next);
+                    if (!next) break;
+                    tmp.items = next;
+                    tmp.cap = cap;
+                }
+                tmp.items[tmp.count++] = *book;
+            }
+            size_t *order = NULL;
+            if (tmp.count > 0) {
+                order = malloc(tmp.count * sizeof *order);
+                if (order) for (size_t i = 0; i < tmp.count; i++) order[i] = i;
+            }
+            library_book_list(ui, state, &tmp, order, false);
+            free(order);
+            mkt_book_list_free(&tmp);
+        }
+    } else {
+        library_book_list(ui, state, &state->category_books, state->category_book_order, false);
+    }
 }
 
 static void tag_page_load_books(mkt_shell_state *state) {
@@ -5202,6 +5277,26 @@ static void categories_page(cui_ctx *ui, mkt_shell_state *state) {
 /* ------------------------------------------------------------------------ */
 
 static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
+    /* Poll font download completion. */
+    if (state->font_download_done) {
+#ifdef _WIN32
+        if (state->font_download_thread) {
+            WaitForSingleObject(state->font_download_thread, INFINITE);
+            CloseHandle(state->font_download_thread);
+            state->font_download_thread = NULL;
+        }
+#endif
+        EnterCriticalSection(&g_font_dl_lock);
+        bool ok = state->font_download_success;
+        state->font_download_done = false;
+        LeaveCriticalSection(&g_font_dl_lock);
+        if (ok) {
+            set_message(state, false, mkt_tr(MKT_S_SETTINGS_FONT_DOWNLOAD_DONE));
+            mkt_ui_apply_fonts(ui, state);
+        } else {
+            set_message(state, true, mkt_tr(MKT_S_SETTINGS_FONT_DOWNLOAD_FAILED));
+        }
+    }
     cui_card(ui, .gap = 4, .width = CUI_FILL) {
         /* Library */
         cui_card(ui, .gap = 6, .width = CUI_FILL) {
@@ -5240,6 +5335,229 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
                 state->ui_language = lang_choice;
                 if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_UI_LANGUAGE,
                                                 lang_choice ? "ar" : "en");
+                mkt_ui_apply_fonts(ui, state);
+            }
+        }
+
+        cui_gap(ui, 4);
+        cui_text(ui, mkt_tr(MKT_S_SETTINGS_FONTS), .font = CUI_FONT_DISPLAY);
+        cui_gap(ui, 2);
+        {
+            static char labels_en[64][128];
+            int picked = 0;
+            int count = 1 + (int)mkt_font_catalog_count_lang(0);
+            snprintf(labels_en[0], sizeof labels_en[0], "%s", mkt_tr(MKT_S_SETTINGS_FONT_SYSTEM_DEFAULT));
+            size_t idx = 1;
+            for (size_t i = 0; i < mkt_font_catalog_count(); i++) {
+                const mkt_font_entry *e = mkt_font_catalog_at(i);
+                if (!e || e->language != 0) continue;
+                snprintf(labels_en[idx], sizeof labels_en[idx], "%s", e->family);
+                if (state->font_en[0] && strcmp(state->font_en, e->family) == 0) picked = (int)idx;
+                idx++;
+            }
+            static const char *ptrs[64];
+            for (int i = 0; i < count; i++) ptrs[i] = labels_en[i];
+            bool font_changed = false;
+            cui_row(ui, .gap = 8, .align = CUI_ALIGN_END) {
+            if (cui_select(ui, "font-en", ptrs, count, &picked, .label = mkt_tr(MKT_S_SETTINGS_LANG_EN), .width = CUI_PX(320))) {
+                if (picked == 0) {
+                    state->font_en[0] = '\0';
+                    if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_EN, "");
+                    font_changed = true;
+                } else {
+                    const mkt_font_entry *e = mkt_font_catalog_find(ptrs[picked]);
+                    if (e) {
+                        char path[2048];
+                        if (mkt_font_cache_path(e->family, e->filename, path, sizeof path)) {
+                            char base[1024]; mkt_data_dir(base, sizeof base);
+                            char fonts[1200]; mkt_path_join(base, "fonts", fonts, sizeof fonts);
+                            mkt_dir_create(base); mkt_dir_create(fonts);
+                            char famdir[1200]; mkt_path_join(fonts, e->family, famdir, sizeof famdir);
+                            mkt_dir_create(famdir);
+                            FILE *f = fopen(path, "rb");
+                            bool have = (f != NULL);
+                            if (f) fclose(f);
+                            if (have) {
+                                snprintf(state->font_en, sizeof state->font_en, "%s", e->family);
+                                if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_EN, e->family);
+                                font_changed = true;
+                            } else {
+                                /* Download asynchronously with progress. */
+                                if (!state->font_download_active) {
+                                    EnterCriticalSection(&g_font_dl_lock);
+                                    snprintf(state->font_download_url, sizeof state->font_download_url,
+                                             "%s", e->url);
+                                    snprintf(state->font_download_path, sizeof state->font_download_path,
+                                             "%s", path);
+                                    snprintf(state->font_download_family, sizeof state->font_download_family,
+                                             "%s", e->family);
+                                    state->font_download_lang = 0;
+                                    state->font_download_progress = 0.0f;
+                                    state->font_download_failed = false;
+                                    state->font_download_done = false;
+                                    state->font_download_success = false;
+                                    state->font_download_active = true;
+                                    LeaveCriticalSection(&g_font_dl_lock);
+#ifdef _WIN32
+                                    state->font_download_thread = CreateThread(NULL, 0,
+                                            font_download_worker, state, 0, NULL);
+                                    if (!state->font_download_thread) {
+                                        EnterCriticalSection(&g_font_dl_lock);
+                                        state->font_download_active = false;
+                                        state->font_download_failed = true;
+                                        state->font_download_done = true;
+                                        LeaveCriticalSection(&g_font_dl_lock);
+                                    }
+#else
+                                    /* Fallback: synchronous. */
+                                    if (mkt_http_download(e->url, path)) {
+                                        snprintf(state->font_en, sizeof state->font_en, "%s", e->family);
+                                        if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_EN, e->family);
+                                        font_changed = true;
+                                    } else {
+                                        set_message(state, true, mkt_tr(MKT_S_SETTINGS_FONT_DOWNLOAD_FAILED));
+                                    }
+#endif
+                                }
+                            }
+                        }
+                    }
+                }
+                if (font_changed) mkt_ui_apply_fonts(ui, state);
+            }
+            cui_push_id(ui, "font-en-default");
+            if (cui_button(ui, mkt_tr(MKT_S_SETTINGS_FONT_DEFAULT_BTN), .size = CUI_SIZE_MD, .width = CUI_PX(110))) {
+                state->font_en[0] = '\0';
+                if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_EN, "");
+                picked = 0;
+                /* Explicitly switch English font to Inter. */
+                if (g_default_captured) {
+                    cui_font_set_role(ui, CUI_FONT_BODY, g_default_body);
+                    cui_font_set_role(ui, CUI_FONT_MEDIUM, g_default_medium);
+                    cui_font_set_role(ui, CUI_FONT_DISPLAY, g_default_display);
+                }
+                mkt_ui_apply_fonts(ui, state);
+                set_message(state, false, "Font reset to default");
+            }
+            cui_pop_id(ui);
+            } /* row */
+        }
+
+        cui_gap(ui, 4);
+        {
+            static char labels_ar[64][128];
+            int picked = 0;
+            int count = 1 + (int)mkt_font_catalog_count_lang(1);
+            snprintf(labels_ar[0], sizeof labels_ar[0], "%s", mkt_tr(MKT_S_SETTINGS_FONT_SYSTEM_DEFAULT));
+            size_t idx = 1;
+            for (size_t i = 0; i < mkt_font_catalog_count(); i++) {
+                const mkt_font_entry *e = mkt_font_catalog_at(i);
+                if (!e || e->language != 1) continue;
+                snprintf(labels_ar[idx], sizeof labels_ar[idx], "%s", e->family);
+                if (state->font_ar[0] && strcmp(state->font_ar, e->family) == 0) picked = (int)idx;
+                idx++;
+            }
+            static const char *ptrs[64];
+            for (int i = 0; i < count; i++) ptrs[i] = labels_ar[i];
+            bool font_changed = false;
+            cui_row(ui, .gap = 8, .align = CUI_ALIGN_END) {
+            if (cui_select(ui, "font-ar", ptrs, count, &picked, .label = mkt_tr(MKT_S_SETTINGS_LANG_AR), .width = CUI_PX(320))) {
+                if (picked == 0) {
+                    state->font_ar[0] = '\0';
+                    if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_AR, "");
+                    font_changed = true;
+                } else {
+                    const mkt_font_entry *e = mkt_font_catalog_find(ptrs[picked]);
+                    if (e) {
+                        char path[2048];
+                        if (mkt_font_cache_path(e->family, e->filename, path, sizeof path)) {
+                            char base[1024]; mkt_data_dir(base, sizeof base);
+                            char fonts[1200]; mkt_path_join(base, "fonts", fonts, sizeof fonts);
+                            mkt_dir_create(base); mkt_dir_create(fonts);
+                            char famdir[1200]; mkt_path_join(fonts, e->family, famdir, sizeof famdir);
+                            mkt_dir_create(famdir);
+                            FILE *f = fopen(path, "rb");
+                            bool have = (f != NULL);
+                            if (f) fclose(f);
+                            if (have) {
+                                snprintf(state->font_ar, sizeof state->font_ar, "%s", e->family);
+                                if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_AR, e->family);
+                                font_changed = true;
+                            } else {
+                                if (!state->font_download_active) {
+                                    EnterCriticalSection(&g_font_dl_lock);
+                                    snprintf(state->font_download_url, sizeof state->font_download_url,
+                                             "%s", e->url);
+                                    snprintf(state->font_download_path, sizeof state->font_download_path,
+                                             "%s", path);
+                                    snprintf(state->font_download_family, sizeof state->font_download_family,
+                                             "%s", e->family);
+                                    state->font_download_lang = 1;
+                                    state->font_download_progress = 0.0f;
+                                    state->font_download_failed = false;
+                                    state->font_download_done = false;
+                                    state->font_download_success = false;
+                                    state->font_download_active = true;
+                                    LeaveCriticalSection(&g_font_dl_lock);
+#ifdef _WIN32
+                                    state->font_download_thread = CreateThread(NULL, 0,
+                                            font_download_worker, state, 0, NULL);
+                                    if (!state->font_download_thread) {
+                                        EnterCriticalSection(&g_font_dl_lock);
+                                        state->font_download_active = false;
+                                        state->font_download_failed = true;
+                                        state->font_download_done = true;
+                                        LeaveCriticalSection(&g_font_dl_lock);
+                                    }
+#else
+                                    if (mkt_http_download(e->url, path)) {
+                                        snprintf(state->font_ar, sizeof state->font_ar, "%s", e->family);
+                                        if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_AR, e->family);
+                                        font_changed = true;
+                                    } else {
+                                        set_message(state, true, mkt_tr(MKT_S_SETTINGS_FONT_DOWNLOAD_FAILED));
+                                    }
+#endif
+                                }
+                            }
+                        }
+                    }
+                }
+                if (font_changed) mkt_ui_apply_fonts(ui, state);
+            }
+            cui_push_id(ui, "font-ar-default");
+            if (cui_button(ui, mkt_tr(MKT_S_SETTINGS_FONT_DEFAULT_BTN), .size = CUI_SIZE_MD, .width = CUI_PX(110))) {
+                state->font_ar[0] = '\0';
+                if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_AR, "");
+                picked = 0;
+                mkt_ui_apply_fonts(ui, state);
+                set_message(state, false, "Font reset to default");
+            }
+            cui_pop_id(ui);
+            } /* row */
+        }
+        cui_gap(ui, 4);
+        if (state->font_download_active) {
+            char line[128];
+            if (state->font_download_progress >= 0.0f)
+                snprintf(line, sizeof line, "Downloading... %d%%",
+                         (int)(state->font_download_progress * 100.0f));
+            else
+                snprintf(line, sizeof line, "Downloading...");
+            cui_secondary(ui, line);
+        }
+        cui_text(ui, mkt_tr(MKT_S_SETTINGS_FONT_SIZE), .font = CUI_FONT_MEDIUM);
+        {
+            float sz = (float)state->font_size;
+            if (cui_slider(ui, "##font-size", &sz, 50.0f, 200.0f, .step = 1.0f, .show_value = true, .format = "%.0f%%")) {
+                state->font_size = (int)sz;
+                if (state->font_size < 50) state->font_size = 50;
+                if (state->font_size > 200) state->font_size = 200;
+                if (state->db) {
+                    char buf[16];
+                    snprintf(buf, sizeof buf, "%d", state->font_size);
+                    mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_SIZE, buf);
+                }
                 mkt_ui_apply_fonts(ui, state);
             }
         }
@@ -5310,123 +5628,7 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
             }
             cui_pop_id(ui);
         }
-        cui_gap(ui, 4);
-        cui_text(ui, mkt_tr(MKT_S_SETTINGS_FONT_EN), .font = CUI_FONT_MEDIUM);
-        {
-            static char labels_en[64][128];
-            int picked = 0;
-            int count = 1 + (int)mkt_font_catalog_count_lang(0);
-            snprintf(labels_en[0], sizeof labels_en[0], "%s", mkt_tr(MKT_S_SETTINGS_FONT_SYSTEM_DEFAULT));
-            size_t idx = 1;
-            for (size_t i = 0; i < mkt_font_catalog_count(); i++) {
-                const mkt_font_entry *e = mkt_font_catalog_at(i);
-                if (!e || e->language != 0) continue;
-                snprintf(labels_en[idx], sizeof labels_en[idx], "%s", e->family);
-                if (state->font_en[0] && strcmp(state->font_en, e->family) == 0) picked = (int)idx;
-                idx++;
-            }
-            static const char *ptrs[64];
-            for (int i = 0; i < count; i++) ptrs[i] = labels_en[i];
-            bool font_changed = false;
-            if (cui_select(ui, "font-en", ptrs, count, &picked, .label = mkt_tr(MKT_S_SETTINGS_FONT_LABEL_EN), .width = CUI_FILL)) {
-                if (picked == 0) {
-                    state->font_en[0] = '\0';
-                    if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_EN, "");
-                    font_changed = true;
-                } else {
-                    const mkt_font_entry *e = mkt_font_catalog_find(ptrs[picked]);
-                    if (e) {
-                        char path[2048];
-                        if (mkt_font_cache_path(e->family, e->filename, path, sizeof path)) {
-                            char base[1024]; mkt_data_dir(base, sizeof base);
-                            char fonts[1200]; mkt_path_join(base, "fonts", fonts, sizeof fonts);
-                            mkt_dir_create(base); mkt_dir_create(fonts);
-                            char famdir[1200]; mkt_path_join(fonts, e->family, famdir, sizeof famdir);
-                            mkt_dir_create(famdir);
-                            FILE *f = fopen(path, "rb");
-                            bool have = (f != NULL);
-                            if (f) fclose(f);
-                            if (!have) have = mkt_http_download(e->url, path);
-                            if (have) {
-                                snprintf(state->font_en, sizeof state->font_en, "%s", e->family);
-                                if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_EN, e->family);
-                            } else {
-                                set_message(state, true, mkt_tr(MKT_S_SETTINGS_FONT_DOWNLOAD_FAILED));
-                            }
-                            font_changed = true;
-                        }
-                    }
-                }
-                if (font_changed) mkt_ui_apply_fonts(ui, state);
-            }
-        }
 
-        cui_gap(ui, 4);
-        cui_text(ui, mkt_tr(MKT_S_SETTINGS_FONT_AR), .font = CUI_FONT_MEDIUM);
-        {
-            static char labels_ar[64][128];
-            int picked = 0;
-            int count = 1 + (int)mkt_font_catalog_count_lang(1);
-            snprintf(labels_ar[0], sizeof labels_ar[0], "%s", mkt_tr(MKT_S_SETTINGS_FONT_SYSTEM_DEFAULT));
-            size_t idx = 1;
-            for (size_t i = 0; i < mkt_font_catalog_count(); i++) {
-                const mkt_font_entry *e = mkt_font_catalog_at(i);
-                if (!e || e->language != 1) continue;
-                snprintf(labels_ar[idx], sizeof labels_ar[idx], "%s", e->family);
-                if (state->font_ar[0] && strcmp(state->font_ar, e->family) == 0) picked = (int)idx;
-                idx++;
-            }
-            static const char *ptrs[64];
-            for (int i = 0; i < count; i++) ptrs[i] = labels_ar[i];
-            bool font_changed = false;
-            if (cui_select(ui, "font-ar", ptrs, count, &picked, .label = mkt_tr(MKT_S_SETTINGS_FONT_LABEL_AR), .width = CUI_FILL)) {
-                if (picked == 0) {
-                    state->font_ar[0] = '\0';
-                    if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_AR, "");
-                    font_changed = true;
-                } else {
-                    const mkt_font_entry *e = mkt_font_catalog_find(ptrs[picked]);
-                    if (e) {
-                        char path[2048];
-                        if (mkt_font_cache_path(e->family, e->filename, path, sizeof path)) {
-                            char base[1024]; mkt_data_dir(base, sizeof base);
-                            char fonts[1200]; mkt_path_join(base, "fonts", fonts, sizeof fonts);
-                            mkt_dir_create(base); mkt_dir_create(fonts);
-                            char famdir[1200]; mkt_path_join(fonts, e->family, famdir, sizeof famdir);
-                            mkt_dir_create(famdir);
-                            FILE *f = fopen(path, "rb");
-                            bool have = (f != NULL);
-                            if (f) fclose(f);
-                            if (!have) have = mkt_http_download(e->url, path);
-                            if (have) {
-                                snprintf(state->font_ar, sizeof state->font_ar, "%s", e->family);
-                                if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_AR, e->family);
-                            } else {
-                                set_message(state, true, mkt_tr(MKT_S_SETTINGS_FONT_DOWNLOAD_FAILED));
-                            }
-                            font_changed = true;
-                        }
-                    }
-                }
-                if (font_changed) mkt_ui_apply_fonts(ui, state);
-            }
-        }
-        cui_gap(ui, 4);
-        cui_text(ui, mkt_tr(MKT_S_SETTINGS_FONT_SIZE), .font = CUI_FONT_MEDIUM);
-        {
-            float sz = (float)state->font_size;
-            if (cui_slider(ui, "font-size", &sz, 50.0f, 200.0f, .step = 1.0f, .show_value = true, .format = "%.0f%%")) {
-                state->font_size = (int)sz;
-                if (state->font_size < 50) state->font_size = 50;
-                if (state->font_size > 200) state->font_size = 200;
-                if (state->db) {
-                    char buf[16];
-                    snprintf(buf, sizeof buf, "%d", state->font_size);
-                    mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_SIZE, buf);
-                }
-                mkt_ui_apply_fonts(ui, state);
-            }
-        }
 
 
         cui_gap(ui, 2);
@@ -5731,9 +5933,13 @@ static void book_page(cui_ctx *ui, mkt_shell_state *state) {
         (void)display_title;
     cui_heading(ui, display_title, 2);
     if (authors[0]) cui_secondary(ui, authors);
-    cui_row(ui, .gap = 8, .align = CUI_ALIGN_CENTER, .width = CUI_FILL) {
+    cui_row(ui, .gap = 8, .align = CUI_ALIGN_END, .width = CUI_FILL) {
         if (cui_button(ui, mkt_tr(MKT_S_BACK), .icon = CUI_ICON_ARROW_LEFT, .size = CUI_SIZE_SM)) {
             state->page = state->book_return_page ? state->book_return_page : MKT_PAGE_LIBRARY;
+        }
+        if (cui_button(ui, mkt_tr(MKT_S_BOOK_DETAILS_EDIT), .icon = CUI_ICON_PENCIL,
+                       .size = CUI_SIZE_SM, .variant = CUI_BUTTON_PRIMARY)) {
+            (void)mkt_shell_open_metadata_edit(state);
         }
         if (cui_button(ui, mkt_tr(MKT_S_OPEN_DOCUMENT), .icon = CUI_ICON_EXTERNAL_LINK,
                        .size = CUI_SIZE_SM)) {
@@ -5744,10 +5950,6 @@ static void book_page(cui_ctx *ui, mkt_shell_state *state) {
                 snprintf(line, sizeof line, mkt_tr(MKT_S_BOOK_OPEN_FAILED_FMT), d->filename);
                 set_message(state, true, line);
             }
-        }
-        if (cui_button(ui, mkt_tr(MKT_S_BOOK_DETAILS_EDIT), .icon = CUI_ICON_PENCIL,
-                       .size = CUI_SIZE_SM, .variant = CUI_BUTTON_PRIMARY)) {
-            (void)mkt_shell_open_metadata_edit(state);
         }
         cui_spacer(ui);
         {
@@ -5871,6 +6073,35 @@ static void book_page(cui_ctx *ui, mkt_shell_state *state) {
                           .label = mkt_tr(MKT_S_PROGRESS_PERCENT), .width = CUI_PX(120));
             }
 
+            /* Show the calculated details when a page count is available. */
+            if (state->progress_kind_index == 0) {
+                int page = atoi(state->progress_page);
+                int total = atoi(state->progress_total_pages);
+                if (total <= 0) total = d->page_count;
+                if (total > 0 && page > 0) {
+                    if (page > total) page = total;
+                    int remaining = total - page;
+                    if (remaining < 0) remaining = 0;
+                    double pct = (double)page * 100.0 / (double)total;
+                    char line[128];
+                    snprintf(line, sizeof line, mkt_tr(MKT_S_PROGRESS_DETAIL_PAGE_FMT),
+                             pct, page, total, remaining);
+                    cui_secondary(ui, line);
+                }
+            } else if (state->progress_kind_index == 2 && d->page_count > 0) {
+                double pct = atof(state->progress_percent);
+                if (pct < 0) pct = 0;
+                if (pct > 100) pct = 100;
+                int read = (int)(pct / 100.0 * (double)d->page_count + 0.5);
+                if (read > d->page_count) read = d->page_count;
+                int remaining = d->page_count - read;
+                if (remaining < 0) remaining = 0;
+                char line[128];
+                snprintf(line, sizeof line, mkt_tr(MKT_S_PROGRESS_DETAIL_PERCENT_FMT),
+                         read, d->page_count, remaining);
+                cui_secondary(ui, line);
+            }
+
             cui_row(ui, .gap = 8, .align = CUI_ALIGN_END) {
                 if (cui_button(ui, mkt_tr(MKT_S_PROGRESS_SAVE), .variant = CUI_BUTTON_PRIMARY)) {
                     mkt_reading_progress p;
@@ -5880,9 +6111,15 @@ static void book_page(cui_ctx *ui, mkt_shell_state *state) {
                         snprintf(p.position_kind, sizeof p.position_kind, "page");
                         p.page = atoi(state->progress_page);
                         p.total_pages = atoi(state->progress_total_pages);
+                        if (p.page < 0) p.page = 0;
+                        if (p.total_pages < 0) p.total_pages = 0;
+                        if (p.total_pages > 0 && p.page > p.total_pages) p.page = p.total_pages;
+                        if (p.total_pages <= 0 && d->page_count > 0) p.total_pages = d->page_count;
                         if (p.total_pages > 0 && p.page > 0) {
                             p.percent = (double)p.page * 100.0 / (double)p.total_pages;
                             if (p.percent > 100.0) p.percent = 100.0;
+                        } else {
+                            p.percent = 0;
                         }
                     } else if (state->progress_kind_index == 1) {
                         snprintf(p.position_kind, sizeof p.position_kind, "chapter");
@@ -7187,6 +7424,12 @@ void mkt_shell_render(cui_ctx *ui, mkt_shell_state *state, const mkt_config *cfg
 
 void mkt_ui_apply_fonts(cui_ctx *ui, const mkt_shell_state *state) {
     if (!ui) return;
+    if (!g_default_captured) {
+        if (ui->roles[CUI_FONT_BODY] >= 0) g_default_body = CUI__USER_FONT_BASE + ui->roles[CUI_FONT_BODY];
+        if (ui->roles[CUI_FONT_MEDIUM] >= 0) g_default_medium = CUI__USER_FONT_BASE + ui->roles[CUI_FONT_MEDIUM];
+        if (ui->roles[CUI_FONT_DISPLAY] >= 0) g_default_display = CUI__USER_FONT_BASE + ui->roles[CUI_FONT_DISPLAY];
+        g_default_captured = 1;
+    }
     int arabic_locale = (state && state->ui_language == 1);
 
     /* Load downloaded fonts if selected and cached. */
@@ -7227,12 +7470,12 @@ void mkt_ui_apply_fonts(cui_ctx *ui, const mkt_shell_state *state) {
            Arabic glyphs fall back to the Arabic/system Arabic font. */
         cui_font primary;
         if (en_font >= 0) primary = en_font;
-        else primary = (ar_font >= 0) ? ar_font : sys_ar;
-        if (primary >= 0) {
-            cui_font_set_role(ui, CUI_FONT_BODY, primary);
-            cui_font_set_role(ui, CUI_FONT_MEDIUM, primary);
-            cui_font_set_role(ui, CUI_FONT_DISPLAY, primary);
-        }
+        else primary = g_default_body; /* Inter (CUI default) for English letters */
+        cui_font_set_role(ui, CUI_FONT_BODY, primary);
+        cui_font_set_role(ui, CUI_FONT_MEDIUM, primary);
+        cui_font_set_role(ui, CUI_FONT_DISPLAY, primary);
+        /* Clear stale fallbacks on the primary font before re-adding. */
+        cui_font_clear_fallbacks(ui, primary);
         /* Fallbacks for Arabic glyphs. */
         if (ar_font >= 0 && ar_font != primary) {
             cui_font_add_fallback(ui, CUI_FONT_BODY, ar_font);
@@ -7250,6 +7493,10 @@ void mkt_ui_apply_fonts(cui_ctx *ui, const mkt_shell_state *state) {
             cui_font_set_role(ui, CUI_FONT_BODY, en_font);
             cui_font_set_role(ui, CUI_FONT_MEDIUM, en_font);
             cui_font_set_role(ui, CUI_FONT_DISPLAY, en_font);
+        } else {
+            cui_font_set_role(ui, CUI_FONT_BODY, g_default_body);
+            cui_font_set_role(ui, CUI_FONT_MEDIUM, g_default_medium);
+            cui_font_set_role(ui, CUI_FONT_DISPLAY, g_default_display);
         }
         /* Fallbacks for Arabic glyphs. */
         if (ar_font >= 0) {
@@ -7267,3 +7514,46 @@ void mkt_ui_apply_fonts(cui_ctx *ui, const mkt_shell_state *state) {
     cui_theme *theme = cui_theme_get(ui);
     if (theme) theme->font_scale = (state && state->font_size > 0) ? (state->font_size / 100.0f) : 1.0f;
 }
+
+#ifdef _WIN32
+static void font_dl_progress(void *user, double frac) {
+    mkt_shell_state *state = (mkt_shell_state *)user;
+    if (!state) return;
+    EnterCriticalSection(&g_font_dl_lock);
+    state->font_download_progress = (frac < 0.0) ? -1.0f : (float)frac;
+    LeaveCriticalSection(&g_font_dl_lock);
+}
+
+static DWORD WINAPI font_download_worker(LPVOID arg) {
+    mkt_shell_state *state = (mkt_shell_state *)arg;
+    if (!state) return 0;
+    char url[2048], path[2048], family[128];
+    int lang;
+    EnterCriticalSection(&g_font_dl_lock);
+    snprintf(url, sizeof url, "%s", state->font_download_url);
+    snprintf(path, sizeof path, "%s", state->font_download_path);
+    snprintf(family, sizeof family, "%s", state->font_download_family);
+    lang = state->font_download_lang;
+    LeaveCriticalSection(&g_font_dl_lock);
+
+    bool ok = mkt_http_download_ex(url, path, font_dl_progress, state);
+
+    EnterCriticalSection(&g_font_dl_lock);
+    state->font_download_success = ok;
+    if (ok) {
+        if (lang == 0) {
+            snprintf(state->font_en, sizeof state->font_en, "%s", family);
+            if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_EN, family);
+        } else {
+            snprintf(state->font_ar, sizeof state->font_ar, "%s", family);
+            if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_AR, family);
+        }
+    } else {
+        state->font_download_failed = true;
+    }
+    state->font_download_done = true;
+    state->font_download_active = false;
+    LeaveCriticalSection(&g_font_dl_lock);
+    return 0;
+}
+#endif

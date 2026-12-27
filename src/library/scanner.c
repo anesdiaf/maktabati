@@ -346,6 +346,11 @@ static void handle_book_file(scan_ctx *ctx, const char *dir_rel, const char *fil
             row->metadata_checked = true;
             if (need_cover) row->has_cover = true;
             ctx->pending++;
+            char hash[64];
+            if (scan_file_content_hash(ctx, rel, hash, sizeof hash)) {
+                (void)mkt_repo_books_set_content_hash(ctx->db, row->id, hash);
+                snprintf(row->content_hash, sizeof row->content_hash, "%s", hash);
+            }
         } else if (!row->has_cover) {
             char db_title[256] = "";
             char db_author[256] = "";
@@ -354,19 +359,32 @@ static void handle_book_file(scan_ctx *ctx, const char *dir_rel, const char *fil
             process_cover(ctx, row->id, rel, filename, format, db_title, db_author);
             row->has_cover = true;
             ctx->pending++;
-        } else if (strcmp(row->cover_kind, "generated") == 0) {
+            if (row->content_hash[0] == '\0') {
+                char hash[64];
+                if (scan_file_content_hash(ctx, rel, hash, sizeof hash)) {
+                    (void)mkt_repo_books_set_content_hash(ctx->db, row->id, hash);
+                    snprintf(row->content_hash, sizeof row->content_hash, "%s", hash);
+                }
+            }
+        } else if (strcmp(row->cover_kind, "generated") == 0 && row->content_hash[0] == '\0') {
             char db_title[256] = "";
             char db_author[256] = "";
             (void)mkt_repo_books_get_cover_text(ctx->db, row->id, db_title,
                                                 sizeof db_title, db_author, sizeof db_author);
             process_cover(ctx, row->id, rel, filename, format, db_title, db_author);
             ctx->pending++;
-        }
-        {
             char hash[64];
             if (scan_file_content_hash(ctx, rel, hash, sizeof hash)) {
                 (void)mkt_repo_books_set_content_hash(ctx->db, row->id, hash);
+                snprintf(row->content_hash, sizeof row->content_hash, "%s", hash);
             }
+        } else if (row->content_hash[0] == '\0') {
+            char hash[64];
+            if (scan_file_content_hash(ctx, rel, hash, sizeof hash)) {
+                (void)mkt_repo_books_set_content_hash(ctx->db, row->id, hash);
+                snprintf(row->content_hash, sizeof row->content_hash, "%s", hash);
+            }
+            ctx->pending++;
         }
         {
             double now = (double)clock() / (double)CLOCKS_PER_SEC;
@@ -810,6 +828,26 @@ static mkt_error scan_enrich_impl(mkt_db *db, const char *root, const mkt_scan_h
     if (mkt_repo_books_load_scan_rows(db, &ctx.rows) != MKT_OK) {
         scan_free(&ctx);
         return MKT_ERR_IO;
+    }
+    /* Skip enrichment entirely when nothing needs it. */
+    {
+        bool need = false;
+        for (size_t i = 0; i < ctx.rows.count; i++) {
+            if (!ctx.rows.items[i].missing && !ctx.rows.items[i].hidden &&
+                (!ctx.rows.items[i].metadata_checked || !ctx.rows.items[i].has_cover ||
+                 strcmp(ctx.rows.items[i].cover_kind, "generated") == 0 ||
+                 ctx.rows.items[i].content_hash[0] == '\0')) {
+                need = true;
+                break;
+            }
+        }
+        if (!need) {
+            scan_free(&ctx);
+            if (reset_report) memset(out, 0, sizeof *out);
+            notify_progress(&ctx);
+            MKT_LOG_INFO("Enrichment skipped: nothing to do");
+            return MKT_OK;
+        }
     }
     ctx.seen = calloc(ctx.rows.count ? ctx.rows.count : 1, sizeof *ctx.seen);
     if (!ctx.seen) {

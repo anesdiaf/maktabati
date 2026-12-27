@@ -111,7 +111,12 @@ static const char *const g_strings_en[MKT_S_COUNT] = {
     [MKT_S_SETTINGS_FONT_EN] = "Font (English)",
     [MKT_S_SETTINGS_FONT_AR] = "Font (Arabic)",
     [MKT_S_SETTINGS_FONT_SYSTEM_DEFAULT] = "System default",
+    [MKT_S_SETTINGS_FONT_DEFAULT_BTN] = "Default font",
+    [MKT_S_SETTINGS_FONTS] = "Fonts",
+    [MKT_S_SETTINGS_LANG_EN] = "English",
+    [MKT_S_SETTINGS_LANG_AR] = "Arabic",
     [MKT_S_SETTINGS_FONT_DOWNLOAD_FAILED] = "Font download failed",
+    [MKT_S_SETTINGS_FONT_DOWNLOAD_DONE] = "Font downloaded",
     [MKT_S_SETTINGS_FONT_SIZE] = "Font size",
     [MKT_S_SETTINGS_SCAN_REPORT_FMT] = "Found %zu, added %zu, updated %zu, missing %zu, errors %zu",
     [MKT_S_SETTINGS_UNKNOWN] = "Unknown",
@@ -1113,7 +1118,9 @@ static const char *const g_strings_en[MKT_S_COUNT] = {
     [MKT_S_PROGRESS_MARK_COMPLETE] = "Mark complete",
 
 
-    [MKT_S_PROGRESS_NONE] = "No progress recorded"
+    [MKT_S_PROGRESS_NONE] = "No progress recorded",
+    [MKT_S_PROGRESS_DETAIL_PAGE_FMT] = "%.0f%%  ·  %d of %d pages  ·  %d remaining",
+    [MKT_S_PROGRESS_DETAIL_PERCENT_FMT] = "%d of %d pages read  ·  %d remaining"
 
 
 };
@@ -1268,7 +1275,12 @@ static const char *const g_strings_ar[MKT_S_COUNT] = {
     [MKT_S_SETTINGS_FONT_EN] = "الخط (الإنجليزية)",
     [MKT_S_SETTINGS_FONT_AR] = "الخط (العربية)",
     [MKT_S_SETTINGS_FONT_SYSTEM_DEFAULT] = "النظام الافتراضي",
+    [MKT_S_SETTINGS_FONT_DEFAULT_BTN] = "الخط الافتراضي",
+    [MKT_S_SETTINGS_FONTS] = "الخطوط",
+    [MKT_S_SETTINGS_LANG_EN] = "الإنجليزية",
+    [MKT_S_SETTINGS_LANG_AR] = "العربية",
     [MKT_S_SETTINGS_FONT_DOWNLOAD_FAILED] = "فشل تنزيل الخط",
+    [MKT_S_SETTINGS_FONT_DOWNLOAD_DONE] = "تم تنزيل الخط",
     [MKT_S_SETTINGS_FONT_SIZE] = "حجم الخط",
     [MKT_S_SETTINGS_SCAN_REPORT_FMT] = "تم العثور على %zu، أُضيف %zu، حُدّث %zu، مفقود %zu، أخطاء %zu",
     [MKT_S_SETTINGS_UNKNOWN] = "غير معروف",
@@ -1438,6 +1450,8 @@ static const char *const g_strings_ar[MKT_S_COUNT] = {
     [MKT_S_PROGRESS_SAVE] = "حفظ التقدم",
     [MKT_S_PROGRESS_MARK_COMPLETE] = "تحديد كمكتمل",
     [MKT_S_PROGRESS_NONE] = "لا يوجد تقدم مسجل",
+    [MKT_S_PROGRESS_DETAIL_PAGE_FMT] = "%.0f%%  ·  %d من %d صفحات  ·  %d متبقية",
+    [MKT_S_PROGRESS_DETAIL_PERCENT_FMT] = "%d من %d صفحات تمت قراءتها  ·  %d متبقية",
     [MKT_S_CATEGORIES_DELETE_DESC_FMT] = "سيتم حذف مجلد الفئة \"%s\". يجب أن يكون المجلد فارغاً.",
     [MKT_S_CATEGORY_ERR_NAME] = "اسم غير صالح.",
     [MKT_S_CATEGORY_ERR_NOT_EMPTY] = "المجلد ليس فارغاً.",

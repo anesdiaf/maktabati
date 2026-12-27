@@ -43,3 +43,13 @@
 - Source: https://github.com/yappologistic/CUI (fetched by CMake `FetchContent`)
 - License: MIT. CUI embeds Inter, Geist and Lucide fonts/icons; keep CUI's
   `THIRD_PARTY.md` and license files with released builds.
+
+## Google Fonts (downloaded on demand, T38)
+
+- Source: https://fonts.google.com
+- License: SIL Open Font License 1.1 (OFL) for the offered families.
+- Families are listed in `FONTS.md`. Fonts are not bundled; they are downloaded
+  only when the user selects them and cached under `<app data>/fonts/`.
+- Google and Google Sans are trademarks of Google LLC; the upstream trademark
+  notice applies.
+- No font bytes are committed to this repository.

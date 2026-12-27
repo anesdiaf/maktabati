@@ -708,7 +708,7 @@ Acceptance criteria:
 
 **Stop for user review and approval.**
 
-### [ ] T38 — UI font selection (English and Arabic, download on demand)
+### [~] T38 — UI font selection (English and Arabic, download on demand)
 
 **Goal:** Let the user pick a UI font separately for English and Arabic from a
 curated list of Google Fonts. Fonts are downloaded only when chosen and cached
@@ -739,6 +739,78 @@ Acceptance criteria:
 - No regression in Arabic brand rendering.
 
 **Stop for user review and approval.**
+
+## Phase 8 — Grouping books in category pages
+
+### [ ] T39 — Group books by sub-category in category page
+
+**Goal:** Let the user group the books shown in a category page by their direct sub-category.
+
+Tasks:
+- Add a "Group by" control in the category page with options: None, Sub-category.
+- In list view, render a heading per direct sub-category and its books under it.
+- In grid view, render the same grouping.
+- When "None" is selected, keep the current flat list/grid.
+- Keep grouping in-memory; do not change database storage.
+
+Acceptance criteria:
+- User can switch between flat and grouped views.
+- Books appear under the correct sub-category heading.
+- Counts match the flat view.
+- No regression in click, double-click, and context menu behavior.
+
+**Stop for user review and approval.**
+
+### [ ] T40 — Group books by collection in category page
+
+**Goal:** Let the user group the books shown in a category page by collection.
+
+Tasks:
+- Extend the "Group by" control with a Collection option.
+- Load collection membership for the displayed books.
+- Render a heading per collection and its books under it.
+- Handle books that belong to no collection and to multiple collections.
+
+Acceptance criteria:
+- Grouping by collection works in list and grid views.
+- Books in multiple collections appear in each relevant group.
+- Performance remains acceptable for large categories.
+
+**Stop for user review and approval.**
+
+### [ ] T41 — Group books by tag (topic) in category page
+
+**Goal:** Let the user group the books shown in a category page by tag.
+
+Tasks:
+- Extend the "Group by" control with a Tag option.
+- Load tag membership for the displayed books.
+- Render a heading per tag and its books under it.
+- Handle books with no tags and with multiple tags.
+
+Acceptance criteria:
+- Grouping by tag works in list and grid views.
+- Books with multiple tags appear in each relevant group.
+- Performance remains acceptable for large categories.
+
+**Stop for user review and approval.**
+
+### [ ] T42 — Persist and document grouping preference
+
+**Goal:** Remember the chosen grouping and document it.
+
+Tasks:
+- Persist the "Group by" choice in settings.
+- Restore it at startup.
+- Document the grouping options in the README and user guidance.
+
+Acceptance criteria:
+- The chosen grouping persists across restarts.
+- Documentation describes the available grouping options.
+
+**Stop for user review and approval.**
+
+---
 
 ## Future ideas — Not approved for implementation
 

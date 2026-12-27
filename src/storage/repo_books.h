@@ -17,6 +17,7 @@ typedef struct mkt_book_scan_row {
     bool metadata_checked; /* metadata_checked_at is set */
     bool has_cover;        /* cover_path is set */
     char cover_kind[16];   /* extracted, generated, custom, or "" */
+    char content_hash[64];  /* content hash; empty when unknown */
     char rel_path_key[1024];
 } mkt_book_scan_row;
 

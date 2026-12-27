@@ -48,7 +48,7 @@ mkt_error mkt_repo_books_load_scan_rows(mkt_db *db, mkt_book_scan_rows *out) {
             "       COALESCE(hidden, 0) != 0, "
             "       metadata_checked_at IS NOT NULL, rel_path_key, "
             "       cover_path IS NOT NULL AND cover_path <> '', "
-            "       COALESCE(cover_kind, '')"
+            "       COALESCE(cover_kind, ''), COALESCE(content_hash, '')"
             "FROM books;", &stmt) != MKT_OK) {
         return MKT_ERR_IO;
     }
@@ -67,6 +67,7 @@ mkt_error mkt_repo_books_load_scan_rows(mkt_db *db, mkt_book_scan_rows *out) {
         copy_col(stmt, 7, row.rel_path_key, sizeof row.rel_path_key);
         row.has_cover = sqlite3_column_int(stmt, 8) != 0;
         copy_col(stmt, 9, row.cover_kind, sizeof row.cover_kind);
+        copy_col(stmt, 10, row.content_hash, sizeof row.content_hash);
         if (!rows_push(out, &row)) {
             err = MKT_ERR_MEMORY;
             break;

@@ -13,6 +13,11 @@
 #endif
 
 bool mkt_http_download(const char *url, const char *dest_path) {
+    return mkt_http_download_ex(url, dest_path, NULL, NULL);
+}
+
+bool mkt_http_download_ex(const char *url, const char *dest_path,
+                          mkt_http_progress_cb progress, void *user) {
 #ifdef _WIN32
     if (!url || !dest_path || !dest_path[0]) return false;
 
@@ -64,6 +69,11 @@ bool mkt_http_download(const char *url, const char *dest_path) {
         WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                             WINHTTP_HEADER_NAME_BY_INDEX, &status, &sz, WINHTTP_NO_HEADER_INDEX);
         if (status == 200) {
+            DWORD content_length = 0;
+            DWORD cl_sz = sizeof content_length;
+            WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
+                                WINHTTP_HEADER_NAME_BY_INDEX, &content_length, &cl_sz,
+                                WINHTTP_NO_HEADER_INDEX);
             /* Write to temp file. */
             char tmp_path[2048];
             snprintf(tmp_path, sizeof tmp_path, "%s.tmp", dest_path);
@@ -82,6 +92,12 @@ bool mkt_http_download(const char *url, const char *dest_path) {
                         if (read == 0) break;
                         if (!WriteFile(hf, buf, read, &written, NULL) || written != read) { write_ok = false; break; }
                         total += read;
+                        if (progress) {
+                            if (content_length > 0)
+                                progress(user, (double)total / (double)content_length);
+                            else
+                                progress(user, -1.0);
+                        }
                     }
                     CloseHandle(hf);
                     if (write_ok && total > 0) {

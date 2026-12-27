@@ -205,6 +205,8 @@ typedef struct mkt_shell_state {
     size_t stats_format_counts[4];
     size_t stats_root_count;
     mkt_categories_view categories_view; /* persisted as "categories_view" */
+    bool category_books_grid; /* category page books shown as grid */
+    int category_group_by; /* 0 none, 1 sub-category */
     mkt_library_sort library_sort;
     bool library_sort_ascending;
     mkt_library_sort sort_before_search;
@@ -250,6 +252,19 @@ typedef struct mkt_shell_state {
     int reader_palette_id;
     char font_en[128]; /* selected English UI font family, "" = system default */
     char font_ar[128]; /* selected Arabic UI font family, "" = system default */
+    /* Font download progress (T38). */
+    bool font_download_active;
+    float font_download_progress;
+    bool font_download_failed;
+    char font_download_family[128];
+    int font_download_lang; /* 0 English, 1 Arabic */
+    char font_download_path[2048];
+    char font_download_url[2048];
+    bool font_download_done;
+    bool font_download_success;
+#ifdef _WIN32
+    void *font_download_thread; /* HANDLE */
+#endif
     int font_size; /* UI font size percentage, 100 = default */
     long long last_category_click_id;
     double last_category_click_time;
