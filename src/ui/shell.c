@@ -5202,9 +5202,9 @@ static void categories_page(cui_ctx *ui, mkt_shell_state *state) {
 /* ------------------------------------------------------------------------ */
 
 static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
-    cui_card(ui, .gap = 10, .width = CUI_FILL) {
+    cui_card(ui, .gap = 4, .width = CUI_FILL) {
         /* Library */
-        cui_card(ui, .gap = 10, .width = CUI_FILL) {
+        cui_card(ui, .gap = 6, .width = CUI_FILL) {
             cui_label(ui, mkt_tr(MKT_S_SETTINGS_LIBRARY_TITLE));
             cui_secondary(ui, mkt_tr(MKT_S_SETTINGS_LIBRARY_DESC));
             if (state->has_root && state->root_valid) {
@@ -5228,12 +5228,12 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
             }
         }
 
-        cui_gap(ui, 6);
+        cui_gap(ui, 2);
         cui_separator(ui);
-        cui_gap(ui, 6);
+        cui_gap(ui, 2);
         /* Language */
         cui_card(ui, .gap = 10, .width = CUI_FILL) {
-            cui_text(ui, "Language", .font = CUI_FONT_DISPLAY);
+            cui_text(ui, mkt_tr(MKT_S_SETTINGS_LANGUAGE), .font = CUI_FONT_DISPLAY);
             static const char *lang_labels[] = { "English", "العربية" };
             int lang_choice = state->ui_language;
             if (cui_segmented(ui, "language", lang_labels, 2, &lang_choice)) {
@@ -5244,13 +5244,13 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
             }
         }
 
-        cui_gap(ui, 6);
+        cui_gap(ui, 2);
         cui_separator(ui);
-        cui_gap(ui, 6);
+        cui_gap(ui, 2);
         /* Appearance: theme + reader palette */
         cui_card(ui, .gap = 10, .width = CUI_FILL) {
             cui_text(ui, mkt_tr(MKT_S_SETTINGS_APPEARANCE), .font = CUI_FONT_DISPLAY);
-            static const char *theme_labels[] = { "Light", "Dark", "System" };
+            const char *theme_labels[] = { mkt_tr(MKT_S_SETTINGS_THEME_LIGHT), mkt_tr(MKT_S_SETTINGS_THEME_DARK), mkt_tr(MKT_S_SETTINGS_THEME_SYSTEM) };
             int theme_choice = state->follow_system_theme ? 2 : (state->theme_mode ? 1 : 0);
             if (cui_segmented(ui, "theme", theme_labels, 3, &theme_choice)) {
                 if (theme_choice == 2) {
@@ -5271,7 +5271,7 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
                 }
             }
 
-            cui_gap(ui, 6);
+            cui_gap(ui, 2);
             cui_text(ui, mkt_tr(MKT_S_SETTINGS_READER_APPEARANCE), .font = CUI_FONT_MEDIUM);
             for (size_t p = 0; p < mkt_reader_palette_count(); p++) {
                 const mkt_reader_palette *pal = mkt_reader_palette_get(p);
@@ -5310,13 +5310,13 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
             }
             cui_pop_id(ui);
         }
-        cui_gap(ui, 8);
-        cui_text(ui, "Font (English)", .font = CUI_FONT_MEDIUM);
+        cui_gap(ui, 4);
+        cui_text(ui, mkt_tr(MKT_S_SETTINGS_FONT_EN), .font = CUI_FONT_MEDIUM);
         {
             static char labels_en[64][128];
             int picked = 0;
             int count = 1 + (int)mkt_font_catalog_count_lang(0);
-            snprintf(labels_en[0], sizeof labels_en[0], "System default");
+            snprintf(labels_en[0], sizeof labels_en[0], "%s", mkt_tr(MKT_S_SETTINGS_FONT_SYSTEM_DEFAULT));
             size_t idx = 1;
             for (size_t i = 0; i < mkt_font_catalog_count(); i++) {
                 const mkt_font_entry *e = mkt_font_catalog_at(i);
@@ -5328,7 +5328,7 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
             static const char *ptrs[64];
             for (int i = 0; i < count; i++) ptrs[i] = labels_en[i];
             bool font_changed = false;
-            if (cui_select(ui, "font-en", ptrs, count, &picked, .label = "English", .width = CUI_FILL)) {
+            if (cui_select(ui, "font-en", ptrs, count, &picked, .label = mkt_tr(MKT_S_SETTINGS_FONT_LABEL_EN), .width = CUI_FILL)) {
                 if (picked == 0) {
                     state->font_en[0] = '\0';
                     if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_EN, "");
@@ -5351,7 +5351,7 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
                                 snprintf(state->font_en, sizeof state->font_en, "%s", e->family);
                                 if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_EN, e->family);
                             } else {
-                                set_message(state, true, "Font download failed");
+                                set_message(state, true, mkt_tr(MKT_S_SETTINGS_FONT_DOWNLOAD_FAILED));
                             }
                             font_changed = true;
                         }
@@ -5362,12 +5362,12 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
         }
 
         cui_gap(ui, 4);
-        cui_text(ui, "Font (Arabic)", .font = CUI_FONT_MEDIUM);
+        cui_text(ui, mkt_tr(MKT_S_SETTINGS_FONT_AR), .font = CUI_FONT_MEDIUM);
         {
             static char labels_ar[64][128];
             int picked = 0;
             int count = 1 + (int)mkt_font_catalog_count_lang(1);
-            snprintf(labels_ar[0], sizeof labels_ar[0], "System default");
+            snprintf(labels_ar[0], sizeof labels_ar[0], "%s", mkt_tr(MKT_S_SETTINGS_FONT_SYSTEM_DEFAULT));
             size_t idx = 1;
             for (size_t i = 0; i < mkt_font_catalog_count(); i++) {
                 const mkt_font_entry *e = mkt_font_catalog_at(i);
@@ -5379,7 +5379,7 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
             static const char *ptrs[64];
             for (int i = 0; i < count; i++) ptrs[i] = labels_ar[i];
             bool font_changed = false;
-            if (cui_select(ui, "font-ar", ptrs, count, &picked, .label = "Arabic", .width = CUI_FILL)) {
+            if (cui_select(ui, "font-ar", ptrs, count, &picked, .label = mkt_tr(MKT_S_SETTINGS_FONT_LABEL_AR), .width = CUI_FILL)) {
                 if (picked == 0) {
                     state->font_ar[0] = '\0';
                     if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_AR, "");
@@ -5402,7 +5402,7 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
                                 snprintf(state->font_ar, sizeof state->font_ar, "%s", e->family);
                                 if (state->db) mkt_settings_set(state->db, MKT_SETTINGS_KEY_FONT_AR, e->family);
                             } else {
-                                set_message(state, true, "Font download failed");
+                                set_message(state, true, mkt_tr(MKT_S_SETTINGS_FONT_DOWNLOAD_FAILED));
                             }
                             font_changed = true;
                         }
@@ -5411,8 +5411,8 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
                 if (font_changed) mkt_ui_apply_fonts(ui, state);
             }
         }
-        cui_gap(ui, 6);
-        cui_text(ui, "Font size", .font = CUI_FONT_MEDIUM);
+        cui_gap(ui, 4);
+        cui_text(ui, mkt_tr(MKT_S_SETTINGS_FONT_SIZE), .font = CUI_FONT_MEDIUM);
         {
             float sz = (float)state->font_size;
             if (cui_slider(ui, "font-size", &sz, 50.0f, 200.0f, .step = 1.0f, .show_value = true, .format = "%.0f%%")) {
@@ -5429,11 +5429,11 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
         }
 
 
-        cui_gap(ui, 6);
+        cui_gap(ui, 2);
         cui_separator(ui);
-        cui_gap(ui, 6);
+        cui_gap(ui, 2);
         /* Scanning */
-        cui_card(ui, .gap = 10, .width = CUI_FILL) {
+        cui_card(ui, .gap = 6, .width = CUI_FILL) {
             cui_row(ui, .gap = 8) {
                 if (cui_button(ui, mkt_tr(MKT_S_SETTINGS_RESCAN), .icon = CUI_ICON_REFRESH_CW)) {
                     start_scan(state);
@@ -5448,7 +5448,7 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
             }
             if (state->has_scan_report) {
                 char report[256];
-                snprintf(report, sizeof report, "Found %zu, added %zu, updated %zu, missing %zu, errors %zu",
+                snprintf(report, sizeof report, mkt_tr(MKT_S_SETTINGS_SCAN_REPORT_FMT),
                          state->scan_report.files_found, state->scan_report.books_added,
                          state->scan_report.books_updated, state->scan_report.books_missing,
                          state->scan_report.errors);
@@ -5456,23 +5456,23 @@ static void settings_page(cui_ctx *ui, mkt_shell_state *state) {
             }
         }
 
-        cui_gap(ui, 6);
+        cui_gap(ui, 2);
         cui_separator(ui);
-        cui_gap(ui, 6);
+        cui_gap(ui, 2);
         /* Data */
-        cui_card(ui, .gap = 10, .width = CUI_FILL) {
+        cui_card(ui, .gap = 6, .width = CUI_FILL) {
             cui_text(ui, mkt_tr(MKT_S_SETTINGS_DATA_STORAGE), .font = CUI_FONT_DISPLAY);
             char data_dir[1024];
             if (mkt_data_dir(data_dir, sizeof data_dir)) cui_text(ui, data_dir, .selectable = true);
-            else cui_secondary(ui, "Unknown");
-            cui_secondary(ui, "Database, covers, and settings are stored here.");
+            else cui_secondary(ui, mkt_tr(MKT_S_SETTINGS_UNKNOWN));
+            cui_secondary(ui, mkt_tr(MKT_S_SETTINGS_STORAGE_DESC));
 
-            cui_gap(ui, 6);
+            cui_gap(ui, 2);
             cui_row(ui, .gap = 8) {
                 if (cui_button(ui, mkt_tr(MKT_S_SETTINGS_BACKUP_DB), .icon = CUI_ICON_SAVE)) {
                     char out[1024] = {0};
                     if (cui_app_file_dialog(NULL, &(cui_file_dialog_opts){ .kind = CUI_FILE_SAVE,
-                            .title = "Backup database", .filter_name = "Database", .filter = "db" },
+                            .title = mkt_tr(MKT_S_SETTINGS_BACKUP_TITLE), .filter_name = "Database", .filter = "db" },
                             out, sizeof out) && out[0]) {
                         FILE *src = fopen(state->db_path, "rb");
                         FILE *dst = fopen(out, "wb");
@@ -7032,8 +7032,8 @@ static void sidebar(cui_ctx *ui, mkt_shell_state *state, bool full_width) {
         cui_spacer(ui);
         cui_separator(ui);
         cui_gap(ui, 2);
-        nav_item(ui, state, MKT_PAGE_ABOUT);
         nav_item(ui, state, MKT_PAGE_SETTINGS);
+        nav_item(ui, state, MKT_PAGE_ABOUT);
     }
 }
 
@@ -7223,20 +7223,23 @@ void mkt_ui_apply_fonts(cui_ctx *ui, const mkt_shell_state *state) {
     }
 
     if (arabic_locale) {
-        /* Arabic primary. */
-        cui_font primary = (ar_font >= 0) ? ar_font : sys_ar;
+        /* Use the chosen English font as primary so Latin letters use it;
+           Arabic glyphs fall back to the Arabic/system Arabic font. */
+        cui_font primary;
+        if (en_font >= 0) primary = en_font;
+        else primary = (ar_font >= 0) ? ar_font : sys_ar;
         if (primary >= 0) {
             cui_font_set_role(ui, CUI_FONT_BODY, primary);
             cui_font_set_role(ui, CUI_FONT_MEDIUM, primary);
             cui_font_set_role(ui, CUI_FONT_DISPLAY, primary);
         }
-        /* Fallbacks for Latin glyphs. */
-        if (en_font >= 0) {
-            cui_font_add_fallback(ui, CUI_FONT_BODY, en_font);
-            cui_font_add_fallback(ui, CUI_FONT_MEDIUM, en_font);
-            cui_font_add_fallback(ui, CUI_FONT_DISPLAY, en_font);
+        /* Fallbacks for Arabic glyphs. */
+        if (ar_font >= 0 && ar_font != primary) {
+            cui_font_add_fallback(ui, CUI_FONT_BODY, ar_font);
+            cui_font_add_fallback(ui, CUI_FONT_MEDIUM, ar_font);
+            cui_font_add_fallback(ui, CUI_FONT_DISPLAY, ar_font);
         }
-        if (sys_ar >= 0 && sys_ar != primary) {
+        if (sys_ar >= 0 && sys_ar != primary && sys_ar != ar_font) {
             cui_font_add_fallback(ui, CUI_FONT_BODY, sys_ar);
             cui_font_add_fallback(ui, CUI_FONT_MEDIUM, sys_ar);
             cui_font_add_fallback(ui, CUI_FONT_DISPLAY, sys_ar);
